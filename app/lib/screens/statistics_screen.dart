@@ -102,8 +102,8 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
     final totals = numbers.totals;
     final fields = type == null ? const <FieldDef>[] : _fields(type);
     final key = _field ?? (type == null ? _condition : _firstField(type));
-    Widget number(String label, int value) => SizedBox(
-      width: 130,
+    Widget number(String label, int value) => ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 130),
       child: MergeSemantics(
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

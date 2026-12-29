@@ -72,7 +72,7 @@ class _FindScreenState extends State<FindScreen> {
                 textInputAction: TextInputAction.search,
                 decoration: InputDecoration(
                   prefixIcon: const Icon(Icons.search),
-                  labelText: t.findHint,
+                  hintText: t.findHint,
                   suffixIcon: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
