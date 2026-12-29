@@ -203,7 +203,7 @@ void main() {
         sodium: sodium,
         password: 'open sesame',
       );
-      expect(latin1.decode(sealed.readAsBytesSync()), isNot(contains('PK')));
+      expect(latin1.decode(sealed.readAsBytesSync()), isNot(contains('PK\x03\x04')));
       final other = await TestApp.open(wall);
       for (final wrong in [null, 'wrong']) {
         await expectLater(
