@@ -26,8 +26,9 @@ jobs:
           - { os: macos-latest, target: ios }
           - { os: macos-latest, target: macos }
           - { os: windows-latest, target: windows }
-          # An app that is built on an old Linux also runs on a new one.
-          - { os: ubuntu-22.04, target: linux }
+          # An app that is built on an old Linux also runs on a new one. The
+          # compiler of Ubuntu 22.04 is too old for the barcode library.
+          - { os: ubuntu-24.04, target: linux }
           - { os: ubuntu-latest, target: android }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60

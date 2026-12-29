@@ -13,10 +13,8 @@ runs:
       shell: bash
       run: |
         sudo apt-get update -q
-        # GStreamer needs libunwind-dev. On Ubuntu 22.04, apt selects it only
-        # if this list names it.
         sudo apt-get install -qy clang cmake ninja-build pkg-config \
-          libgtk-3-dev liblzma-dev libsecret-1-dev libunwind-dev \
+          libgtk-3-dev liblzma-dev libsecret-1-dev \
           libgstreamer1.0-dev libgstreamer-plugins-base1.0-dev
     - name: Install Flutter
       shell: bash
