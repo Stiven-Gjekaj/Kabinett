@@ -69,7 +69,8 @@ ThemeData kabinettTheme(Brightness brightness) {
     surfaceTint: Colors.transparent,
     inverseSurface: text,
     onInverseSurface: background,
-    inversePrimary: accent,
+    // The message at the bottom has the ground of the other mode.
+    inversePrimary: Color(dark ? 0xFFB8391F : 0xFFD0A557),
   );
   final base = ThemeData(colorScheme: scheme, useMaterial3: true);
   TextStyle serif(TextStyle? style, double size) => style!.copyWith(

@@ -42,6 +42,13 @@ void main() {
         contrast(colors.onPrimary, colors.primary),
         greaterThanOrEqualTo(4.5),
       );
+      for (final color in [colors.onInverseSurface, colors.inversePrimary]) {
+        expect(
+          contrast(color, colors.inverseSurface),
+          greaterThanOrEqualTo(4.5),
+          reason: 'message at the bottom',
+        );
+      }
     });
   }
 }
