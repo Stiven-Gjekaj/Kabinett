@@ -131,6 +131,8 @@ after it is unpacked.
   stop. The older one asks for an update.
 - **Clock:** if the clocks differ by more than 10 minutes, both devices stop and
   show the two times. A stamp from the future is refused too.
+- When the two clocks agree again, a device corrects the stamps that it made
+  while its clock was wrong. The order of its changes stays the same.
 
 ## Removal
 
