@@ -9,6 +9,7 @@ import 'job.dart';
 import 'reader.dart';
 import 'store.dart';
 
+const maxSmallBytes = 1024 * 1024;
 const maxPhotoBytes = 30 * 1024 * 1024;
 
 /// The longest side of a saved photo and of a thumbnail.
@@ -61,6 +62,26 @@ class PhotoFolder {
     await prepare();
     await _write(file(hash), bytes);
   }
+
+  /// Saves the small picture that another device sent.
+  Future<void> addSmall(String hash, Uint8List bytes) async {
+    final to = thumbnail(hash);
+    if (bytes.length > maxSmallBytes) {
+      throw const InvalidFileException('A small picture is too large');
+    }
+    final info = img.JpegDecoder().startDecode(bytes);
+    if (info == null ||
+        info.width > thumbnailSide ||
+        info.height > thumbnailSide) {
+      throw const InvalidFileException('A small picture is not correct');
+    }
+    await prepare();
+    await _write(to, bytes);
+  }
+
+  /// The place for a photo that did not arrive in full.
+  File incoming(String hash) =>
+      File(p.join(root.path, 'incoming', '${_check(hash)}.part'));
 
   /// Moves a complete file into the folder. The caller checked the hash.
   Future<void> take(String hash, File from) async {
@@ -135,6 +156,14 @@ class PhotoFolder {
         row.read<String>('hash'),
     };
     await remove((await all()).difference(used));
+    final waiting = Directory(p.join(root.path, 'incoming'));
+    if (waiting.existsSync()) {
+      await for (final each in waiting.list()) {
+        if (!used.contains(p.basenameWithoutExtension(each.path))) {
+          await each.delete();
+        }
+      }
+    }
     if (!_full.existsSync()) return;
     await for (final each in _full.list()) {
       if (each is File && each.path.endsWith('.part')) await each.delete();
