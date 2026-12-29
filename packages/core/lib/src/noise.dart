@@ -324,6 +324,9 @@ class NoiseHandshake {
 
   bool get isDone => _step == 3;
 
+  /// The public key that the other side showed. It is null before that.
+  Uint8List? get remotePublic => _remoteStatic;
+
   NoiseChannel finish() {
     if (!isDone) throw const NoiseException('The handshake is not complete');
     final (first, second) = _derive(Uint8List(0));
