@@ -1,0 +1,392 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:crypto/crypto.dart';
+import 'package:path/path.dart' as p;
+
+import 'data_file.dart';
+import 'ids.dart';
+import 'job.dart';
+import 'photos.dart';
+import 'reader.dart';
+import 'store.dart';
+import 'transfer.dart';
+
+const backupFormatVersion = 1;
+
+/// The number of daily backups, and of backups before a risky step.
+const keptBackups = 7;
+
+/// Why the app made a backup.
+enum BackupReason {
+  daily,
+  manual,
+  beforeImport,
+  beforeMerge,
+  beforeTypeChange,
+  beforeRestore,
+  beforeSync;
+
+  static BackupReason of(Object? name) =>
+      values.firstWhere((each) => each.name == name, orElse: () => manual);
+}
+
+/// A folder for backups, inside or outside the app.
+///
+/// Android gives no path for a folder that the user selects, so the app has a
+/// second class for it. All names are relative and use "/".
+abstract interface class BackupPlace {
+  /// The names of the files and folders in [folder].
+  Future<List<String>> list(String folder);
+
+  Future<Uint8List?> read(String name);
+
+  /// Writes a file. It must not show a file that is not complete.
+  Future<void> write(String name, Uint8List bytes);
+
+  /// Deletes a file, or a folder with all that is in it.
+  Future<void> delete(String name);
+}
+
+class FolderPlace implements BackupPlace {
+  FolderPlace(this.root);
+
+  final Directory root;
+
+  String _path(String name) => p.joinAll([root.path, ...name.split('/')]);
+
+  @override
+  Future<List<String>> list(String folder) async {
+    // If the outside folder is gone, say so. Do not show an empty list.
+    if (!root.existsSync()) throw const BackupPlaceException();
+    final at = Directory(folder.isEmpty ? root.path : _path(folder));
+    if (!at.existsSync()) return const [];
+    return [await for (final each in at.list()) p.basename(each.path)];
+  }
+
+  @override
+  Future<Uint8List?> read(String name) async {
+    final file = File(_path(name));
+    return file.existsSync() ? file.readAsBytes() : null;
+  }
+
+  @override
+  Future<void> write(String name, Uint8List bytes) async {
+    if (!root.existsSync()) throw const BackupPlaceException();
+    final file = File(_path(name));
+    await file.parent.create(recursive: true);
+    final part = File('${file.path}.part');
+    await part.writeAsBytes(bytes, flush: true);
+    await part.rename(file.path);
+  }
+
+  @override
+  Future<void> delete(String name) async {
+    final path = _path(name);
+    if (FileSystemEntity.isDirectorySync(path)) {
+      await Directory(path).delete(recursive: true);
+    } else if (File(path).existsSync()) {
+      await File(path).delete();
+    }
+  }
+}
+
+/// The app cannot use the backup folder.
+class BackupPlaceException implements Exception {
+  const BackupPlaceException([this.message = 'The app cannot open the folder']);
+  final String message;
+
+  @override
+  String toString() => message;
+}
+
+/// One backup in a place.
+class BackupInfo {
+  const BackupInfo({
+    required this.path,
+    required this.made,
+    required this.reason,
+    required this.device,
+    required this.things,
+    required this.copies,
+    required this.photos,
+    required this.dataHash,
+  });
+
+  /// The folder of the backup in its place.
+  final String path;
+  final DateTime made;
+  final BackupReason reason;
+  final String device;
+  final int things;
+  final int copies;
+  final Set<String> photos;
+  final String dataHash;
+}
+
+/// Makes, lists, and restores backups in one place.
+///
+///     DEVICE/backups/TIME-REASON/data.json.gz
+///     DEVICE/backups/TIME-REASON/manifest.json    the last file
+///     DEVICE/photos/HASH.jpg                      all backups share these
+///
+/// Two devices can use the same outside folder, so each one has its own part.
+class Backups {
+  Backups(this.place);
+
+  final BackupPlace place;
+
+  static final _folderName = RegExp(r'^\d{8}T\d{9}Z-[a-zA-Z]+$');
+  static final _deviceName = RegExp(r'^[0-9a-f]{8}$');
+
+  /// The time without marks, for example 20261229T193000123Z.
+  static String _timeName(DateTime time) => DateTime.fromMillisecondsSinceEpoch(
+    time.millisecondsSinceEpoch,
+    isUtc: true,
+  ).toIso8601String().replaceAll(RegExp('[-:.]'), '');
+
+  /// Makes a backup and removes the old ones.
+  Future<BackupInfo> make(
+    Store store,
+    PhotoFolder photos,
+    BackupReason reason, {
+    required Directory work,
+    DateTime? now,
+    Report? onProgress,
+    Cancel? cancel,
+  }) async {
+    final made = (now ?? DateTime.now()).toUtc();
+    final device = store.deviceId.substring(0, 8);
+    final copy = await snapshot(store, work);
+    final (Uint8List, Set<String>, int, int) built;
+    try {
+      built = await runJob(_packJob(copy.path, made), cancel: cancel);
+    } finally {
+      if (copy.existsSync()) await copy.delete();
+    }
+    final (data, hashes, things, copies) = built;
+    final present = hashes.where(photos.has).toSet();
+    final there = {
+      for (final name in await place.list('$device/photos'))
+        p.basenameWithoutExtension(name),
+    };
+    var done = 0;
+    for (final hash in present) {
+      cancel?.check();
+      if (!there.contains(hash)) {
+        await place.write(
+          '$device/photos/$hash.jpg',
+          await photos.file(hash).readAsBytes(),
+        );
+      }
+      onProgress?.call(++done / present.length * 0.9);
+    }
+    final folder = '$device/backups/${_timeName(made)}-${reason.name}';
+    await place.write('$folder/data.json.gz', data);
+    final info = BackupInfo(
+      path: folder,
+      made: made,
+      reason: reason,
+      device: device,
+      things: things,
+      copies: copies,
+      photos: present,
+      dataHash: '${sha256.convert(data)}',
+    );
+    // A backup without this file is not complete, and the list leaves it out.
+    await place.write(
+      '$folder/manifest.json',
+      utf8.encode(
+        jsonEncode({
+          'app': 'Kabinett',
+          'formatVersion': backupFormatVersion,
+          'made': made.toIso8601String(),
+          'reason': reason.name,
+          'things': things,
+          'copies': copies,
+          'dataHash': info.dataHash,
+          'photos': present.toList()..sort(),
+        }),
+      ),
+    );
+    await _clean(device);
+    onProgress?.call(1);
+    return info;
+  }
+
+  static (Uint8List, Set<String>, int, int) Function(Report) _packJob(
+    String snapshotPath,
+    DateTime made,
+  ) => (report) {
+    final out = BytesBuilder(copy: false);
+    final gzip = GZipCodec(level: 6).encoder
+        .startChunkedConversion(ByteConversionSink.withCallback(out.add));
+    final hashes = writeDataFile(snapshotPath, gzip.add, made, report);
+    gzip.close();
+    final counts = countAlive(snapshotPath);
+    return (out.takeBytes(), hashes, counts.$1, counts.$2);
+  };
+
+  /// All complete backups, the newest one first.
+  Future<List<BackupInfo>> list() async {
+    final out = <BackupInfo>[];
+    for (final device in await place.list('')) {
+      if (_deviceName.hasMatch(device)) out.addAll(await _listOf(device));
+    }
+    return out..sort((a, b) => b.made.compareTo(a.made));
+  }
+
+  Future<List<BackupInfo>> _listOf(String device) async {
+    final out = <BackupInfo>[];
+    for (final name in await place.list('$device/backups')) {
+      if (!_folderName.hasMatch(name)) continue;
+      final path = '$device/backups/$name';
+      final bytes = await place.read('$path/manifest.json');
+      if (bytes == null) continue;
+      try {
+        final json = ObjectReader(
+          decodeUntrusted(utf8.decode(bytes), maxBytes: 64 * 1024 * 1024),
+          '',
+        );
+        out.add(
+          BackupInfo(
+            path: path,
+            made: DateTime.parse(json.text('made')),
+            reason: BackupReason.of(json.raw('reason')),
+            device: device,
+            things: json.integer('things'),
+            copies: json.integer('copies'),
+            photos: {
+              for (final hash in json.list('photos', max: 5000000))
+                if (hash is String && isPhotoHash(hash)) hash,
+            },
+            dataHash: json.text('dataHash'),
+          ),
+        );
+      } on InvalidFileException {
+        continue;
+      } on FormatException {
+        continue;
+      }
+    }
+    return out..sort((a, b) => b.made.compareTo(a.made));
+  }
+
+  Future<void> _clean(String device) async {
+    final complete = await _listOf(device);
+    bool isDaily(BackupInfo each) => each.reason == BackupReason.daily;
+    final kept = {
+      ...complete.where(isDaily).take(keptBackups),
+      ...complete.where((each) => !isDaily(each)).take(keptBackups),
+    };
+    final keptPaths = {for (final each in kept) each.path};
+    for (final name in await place.list('$device/backups')) {
+      final path = '$device/backups/$name';
+      if (_folderName.hasMatch(name) && !keptPaths.contains(path)) {
+        await place.delete(path);
+      }
+    }
+    final used = {for (final each in kept) ...each.photos};
+    for (final name in await place.list('$device/photos')) {
+      if (!used.contains(p.basenameWithoutExtension(name))) {
+        await place.delete('$device/photos/$name');
+      }
+    }
+  }
+
+  /// Reads and checks a backup. It changes nothing.
+  Future<DataFile> open(BackupInfo info) async {
+    final bytes = await place.read('${info.path}/data.json.gz');
+    if (bytes == null || '${sha256.convert(bytes)}' != info.dataHash) {
+      throw const InvalidFileException('The backup is damaged');
+    }
+    return runJob(_openJob(bytes));
+  }
+
+  static DataFile Function(Report) _openJob(Uint8List bytes) =>
+      (report) => parseDataFile(_gunzip(bytes), report: report);
+
+  /// Restores a backup. Gives the result and the number of missing photos.
+  Future<(RestoreResult, int)> restore(
+    BackupInfo info,
+    Store store,
+    PhotoFolder photos,
+    RestoreMode mode, {
+    Report? onProgress,
+  }) async {
+    final data = await open(info);
+    final result = await restoreData(store, data, mode);
+    // The data is safe now. A damaged photo must not stop the restore.
+    var missing = 0;
+    var done = 0;
+    final hashes = data.photoHashes;
+    for (final hash in hashes) {
+      onProgress?.call(++done / hashes.length);
+      if (photos.has(hash)) continue;
+      final bytes = await place.read('${info.device}/photos/$hash.jpg');
+      try {
+        if (bytes == null) throw const InvalidFileException('');
+        await photos.addExact(hash, bytes);
+      } on InvalidFileException {
+        missing++;
+      }
+    }
+    await photos.removeUnused(store);
+    return (result, missing);
+  }
+}
+
+Uint8List _gunzip(Uint8List bytes) {
+  final out = BytesBuilder(copy: false);
+  final sink = gzip.decoder.startChunkedConversion(
+    _LimitSink(out, maxDataBytes),
+  );
+  try {
+    const step = 1 << 16;
+    for (var at = 0; at < bytes.length; at += step) {
+      final end = at + step < bytes.length ? at + step : bytes.length;
+      sink.add(Uint8List.sublistView(bytes, at, end));
+    }
+    sink.close();
+  } on FormatException {
+    throw const InvalidFileException('The backup is damaged');
+  }
+  return out.takeBytes();
+}
+
+class _LimitSink implements Sink<List<int>> {
+  _LimitSink(this.out, this.limit);
+
+  final BytesBuilder out;
+  final int limit;
+
+  @override
+  void add(List<int> data) {
+    if (out.length + data.length > limit) {
+      throw const InvalidFileException('The file is too large when unpacked');
+    }
+    out.add(data);
+  }
+
+  @override
+  void close() {}
+}
+
+/// Copies the database file before a migration. Gives null if there is none.
+///
+/// [version] is the schema version of the app. The id keeps two copies apart.
+Future<File?> copyBeforeMigration(
+  File database,
+  Directory folder,
+  int version,
+) async {
+  if (!database.existsSync()) return null;
+  final before = schemaVersionOf(database.path);
+  if (before == 0 || before >= version) return null;
+  await folder.create(recursive: true);
+  final to = File(p.join(folder.path, 'version-$before-${newId()}.sqlite'));
+  copyDatabase(database.path, to.path);
+  return to;
+}
