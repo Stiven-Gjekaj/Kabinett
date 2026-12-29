@@ -163,6 +163,7 @@ docs/                          the guides and the reasons
 | [docs/decisions.md](docs/decisions.md) | Each choice and its reason |
 | [docs/sync.md](docs/sync.md) | How the sync works, and who can attack it |
 | [docs/sources.md](docs/sources.md) | The terms of each online source |
+| [docs/type-research.md](docs/type-research.md) | The pages that helped to select the fields of the types |
 | [docs/speed.md](docs/speed.md) | The measured speed |
 | [docs/design.md](docs/design.md) | The visual design |
 | [docs/plan.md](docs/plan.md) | The milestones, the packages, and the risks |
