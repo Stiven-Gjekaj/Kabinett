@@ -100,7 +100,7 @@ user confirms that they match. Bluetooth uses the same idea.
 
 | Item | When |
 |---|---|
-| Hands-on tests with an Android phone and an iPhone | Before version 1.0 |
+| Hands-on tests with an Android phone and an iPhone | Soon, because version 1.0 came out without them |
 | Make the Android signing key and keep a copy. See [release.md](release.md). | Before the first APK |
 | Approve the entry in the SideStore source | After the first release |
 | Approve the types that other people send to the gallery | At each request |
