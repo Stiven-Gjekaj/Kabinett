@@ -1,0 +1,175 @@
+{
+  "id": "boardgamegeek",
+  "name": "BoardGameGeek",
+  "typeId": "7b166644-328c-55fd-a3f3-284ab9115810",
+  "needs": [
+    "objectname",
+    "objectid",
+    "collid"
+  ],
+  "columns": [
+    {
+      "column": "objectname",
+      "to": "title"
+    },
+    {
+      "column": "itemtype",
+      "to": "kind",
+      "replace": {
+        "standalone": "Base game",
+        "expansion": "Expansion",
+        "accessory": "Accessory",
+        "*": "Other"
+      }
+    },
+    {
+      "column": "yearpublished",
+      "to": "year",
+      "replace": {
+        "0": "",
+        "0.00": ""
+      }
+    },
+    {
+      "column": "version_publishers",
+      "to": "publisher"
+    },
+    {
+      "column": "version_languages",
+      "to": "language"
+    },
+    {
+      "column": "version_nickname",
+      "to": "edition"
+    },
+    {
+      "column": "minplayers",
+      "to": "min_players",
+      "replace": {
+        "0": "",
+        "0.00": ""
+      }
+    },
+    {
+      "column": "maxplayers",
+      "to": "max_players",
+      "replace": {
+        "0": "",
+        "0.00": ""
+      }
+    },
+    {
+      "column": "playingtime",
+      "to": "playtime"
+    },
+    {
+      "column": "avgweight",
+      "to": "weight",
+      "replace": {
+        "0": "",
+        "0.00": "",
+        "0.0": ""
+      }
+    },
+    {
+      "column": "barcode",
+      "to": "barcode"
+    },
+    {
+      "column": "rating",
+      "to": "rating",
+      "replace": {
+        "0": ""
+      },
+      "scale": 0.5
+    },
+    {
+      "column": "numplays",
+      "to": "plays",
+      "replace": {
+        "0": "",
+        "0.00": ""
+      }
+    },
+    {
+      "column": "own",
+      "to": "_quantity",
+      "replace": {
+        "0": "0",
+        "*": ""
+      }
+    },
+    {
+      "column": "quantity",
+      "to": "_quantity"
+    },
+    {
+      "column": "own",
+      "to": "_quantity"
+    },
+    {
+      "column": "wishlist",
+      "to": "_wanted",
+      "replace": {
+        "1": "yes",
+        "0": ""
+      }
+    },
+    {
+      "column": "want",
+      "to": "_wanted",
+      "replace": {
+        "1": "yes",
+        "0": ""
+      }
+    },
+    {
+      "column": "wanttobuy",
+      "to": "_wanted",
+      "replace": {
+        "1": "yes",
+        "0": "no"
+      }
+    },
+    {
+      "column": "pricepaid",
+      "to": "_paid",
+      "replace": {
+        "0": "",
+        "0.00": ""
+      }
+    },
+    {
+      "column": "pp_currency",
+      "to": "_currency"
+    },
+    {
+      "column": "currvalue",
+      "to": "_value",
+      "replace": {
+        "0": "",
+        "0.00": ""
+      }
+    },
+    {
+      "column": "acquisitiondate",
+      "to": "_acquired"
+    },
+    {
+      "column": "invlocation",
+      "to": "_location"
+    },
+    {
+      "column": "conditiontext",
+      "to": "_notes"
+    },
+    {
+      "column": "privatecomment",
+      "to": "_notes"
+    },
+    {
+      "column": "comment",
+      "to": "_notes"
+    }
+  ]
+}

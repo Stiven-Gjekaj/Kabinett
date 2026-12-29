@@ -1,0 +1,109 @@
+{
+  "id": "deckbox",
+  "name": "Deckbox",
+  "typeId": "17047aac-8230-551c-95fa-511fc050db23",
+  "needs": [
+    "Tradelist Count",
+    "Edition",
+    "Card Number"
+  ],
+  "columns": [
+    {
+      "column": "Name",
+      "to": "name"
+    },
+    {
+      "column": "Edition",
+      "to": "set_name"
+    },
+    {
+      "column": "Edition Code",
+      "to": "set_code"
+    },
+    {
+      "column": "Card Number",
+      "to": "number"
+    },
+    {
+      "column": "Foil",
+      "to": "finish",
+      "replace": {
+        "foil": "Foil",
+        "etched": "Etched foil"
+      }
+    },
+    {
+      "column": "Rarity",
+      "to": "rarity"
+    },
+    {
+      "column": "Condition",
+      "to": "_condition",
+      "replace": {
+        "mint": "Mint",
+        "near_mint": "Near Mint",
+        "near mint": "Near Mint",
+        "nearmint": "Near Mint",
+        "excellent": "Excellent",
+        "good": "Good",
+        "good (lightly played)": "Lightly Played",
+        "lightplayed": "Lightly Played",
+        "light_played": "Lightly Played",
+        "lightly played": "Lightly Played",
+        "played": "Played",
+        "moderately played": "Played",
+        "heavily played": "Heavily Played",
+        "heavily_played": "Heavily Played",
+        "poor": "Damaged",
+        "damaged": "Damaged"
+      }
+    },
+    {
+      "column": "Language",
+      "to": "language",
+      "replace": {
+        "Chinese": "Simplified Chinese",
+        "Chinese Simplified": "Simplified Chinese",
+        "Chinese Traditional": "Traditional Chinese"
+      }
+    },
+    {
+      "column": "Signed",
+      "to": "signed",
+      "replace": {
+        "signed": "yes"
+      }
+    },
+    {
+      "column": "Altered Art",
+      "to": "altered",
+      "replace": {
+        "altered": "yes",
+        "altered art": "yes"
+      }
+    },
+    {
+      "column": "Misprint",
+      "to": "misprint",
+      "replace": {
+        "misprint": "yes"
+      }
+    },
+    {
+      "column": "Tags",
+      "to": "_tags"
+    },
+    {
+      "column": "Count",
+      "to": "_quantity"
+    },
+    {
+      "column": "Cost",
+      "to": "_paid",
+      "replace": {
+        "0": "",
+        "0.00": ""
+      }
+    }
+  ]
+}

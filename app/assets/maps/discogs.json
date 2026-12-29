@@ -1,0 +1,94 @@
+{
+  "id": "discogs",
+  "name": "Discogs",
+  "typeId": "496e3e9f-2dbf-5f53-8d3c-2294e67e94ec",
+  "needs": [
+    "Catalog#",
+    "release_id",
+    "CollectionFolder"
+  ],
+  "columns": [
+    {
+      "column": "Title",
+      "to": "title"
+    },
+    {
+      "column": "Artist",
+      "to": "artist"
+    },
+    {
+      "column": "Label",
+      "to": "label"
+    },
+    {
+      "column": "Catalog#",
+      "to": "catalog"
+    },
+    {
+      "column": "Released",
+      "to": "year",
+      "replace": {
+        "0": ""
+      }
+    },
+    {
+      "column": "Format",
+      "to": "pressing"
+    },
+    {
+      "column": "Rating",
+      "to": "rating",
+      "replace": {
+        "0": ""
+      }
+    },
+    {
+      "column": "CollectionFolder",
+      "to": "_location",
+      "replace": {
+        "Uncategorized": "",
+        "All": ""
+      }
+    },
+    {
+      "column": "Date Added",
+      "to": "_acquired"
+    },
+    {
+      "column": "Collection Media Condition",
+      "to": "_condition",
+      "replace": {
+        "Mint (M)": "Mint",
+        "Near Mint (NM or M-)": "Near Mint",
+        "Very Good Plus (VG+)": "Very Good Plus",
+        "Very Good (VG)": "Very Good",
+        "Good Plus (G+)": "Good Plus",
+        "Good (G)": "Good",
+        "Fair (F)": "Fair",
+        "Poor (P)": "Poor",
+        "Not Graded": "",
+        "No Cover": "No sleeve"
+      }
+    },
+    {
+      "column": "Collection Sleeve Condition",
+      "to": "sleeve",
+      "replace": {
+        "Mint (M)": "Mint",
+        "Near Mint (NM or M-)": "Near Mint",
+        "Very Good Plus (VG+)": "Very Good Plus",
+        "Very Good (VG)": "Very Good",
+        "Good Plus (G+)": "Good Plus",
+        "Good (G)": "Good",
+        "Fair (F)": "Fair",
+        "Poor (P)": "Poor",
+        "Not Graded": "",
+        "No Cover": "No sleeve"
+      }
+    },
+    {
+      "column": "Collection Notes",
+      "to": "_notes"
+    }
+  ]
+}

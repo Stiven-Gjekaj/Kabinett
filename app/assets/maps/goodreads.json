@@ -1,0 +1,105 @@
+{
+  "id": "goodreads",
+  "name": "Goodreads",
+  "typeId": "cd315085-ba47-5c98-a57f-22a22394d036",
+  "needs": [
+    "Book Id",
+    "Exclusive Shelf",
+    "ISBN13"
+  ],
+  "columns": [
+    {
+      "column": "Title",
+      "to": "title"
+    },
+    {
+      "column": "Author",
+      "to": "author"
+    },
+    {
+      "column": "ISBN13",
+      "to": "isbn"
+    },
+    {
+      "column": "ISBN",
+      "to": "isbn"
+    },
+    {
+      "column": "Publisher",
+      "to": "publisher"
+    },
+    {
+      "column": "Year Published",
+      "to": "year"
+    },
+    {
+      "column": "Binding",
+      "to": "binding",
+      "replace": {
+        "Kindle Edition": "E-book",
+        "ebook": "E-book",
+        "Audio CD": "Audiobook",
+        "Audible Audio": "Audiobook",
+        "Audio Cassette": "Audiobook",
+        "softcover": "Paperback",
+        "Hardcover": "Hardcover",
+        "Paperback": "Paperback",
+        "Mass Market Paperback": "Mass market paperback",
+        "Audiobook": "Audiobook",
+        "Leather Bound": "Leather",
+        "Boxed Set": "Box set",
+        "*": "Other"
+      }
+    },
+    {
+      "column": "Number of Pages",
+      "to": "pages"
+    },
+    {
+      "column": "My Rating",
+      "to": "rating",
+      "replace": {
+        "0": ""
+      }
+    },
+    {
+      "column": "Exclusive Shelf",
+      "to": "read",
+      "replace": {
+        "read": "yes",
+        "*": ""
+      }
+    },
+    {
+      "column": "Exclusive Shelf",
+      "to": "_wanted",
+      "replace": {
+        "to-read": "yes",
+        "*": "no"
+      }
+    },
+    {
+      "column": "Bookshelves",
+      "to": "_tags"
+    },
+    {
+      "column": "Private Notes",
+      "to": "_notes"
+    },
+    {
+      "column": "Owned Copies",
+      "to": "_quantity",
+      "replace": {
+        "0": ""
+      }
+    },
+    {
+      "column": "Original Purchase Date",
+      "to": "_acquired"
+    },
+    {
+      "column": "Condition",
+      "to": "_condition"
+    }
+  ]
+}

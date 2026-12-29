@@ -1,0 +1,83 @@
+{
+  "id": "moxfield",
+  "name": "Moxfield",
+  "typeId": "17047aac-8230-551c-95fa-511fc050db23",
+  "needs": [
+    "Tradelist Count",
+    "Last Modified",
+    "Proxy"
+  ],
+  "columns": [
+    {
+      "column": "Name",
+      "to": "name"
+    },
+    {
+      "column": "Edition",
+      "to": "set_code"
+    },
+    {
+      "column": "Collector Number",
+      "to": "number"
+    },
+    {
+      "column": "Foil",
+      "to": "finish",
+      "replace": {
+        "foil": "Foil",
+        "etched": "Etched foil"
+      }
+    },
+    {
+      "column": "Condition",
+      "to": "_condition",
+      "replace": {
+        "mint": "Mint",
+        "near_mint": "Near Mint",
+        "near mint": "Near Mint",
+        "nearmint": "Near Mint",
+        "excellent": "Excellent",
+        "good": "Good",
+        "good (lightly played)": "Lightly Played",
+        "lightplayed": "Lightly Played",
+        "light_played": "Lightly Played",
+        "lightly played": "Lightly Played",
+        "played": "Played",
+        "moderately played": "Played",
+        "heavily played": "Heavily Played",
+        "heavily_played": "Heavily Played",
+        "poor": "Damaged",
+        "damaged": "Damaged"
+      }
+    },
+    {
+      "column": "Language",
+      "to": "language",
+      "replace": {
+        "Chinese": "Simplified Chinese",
+        "Chinese Simplified": "Simplified Chinese",
+        "Chinese Traditional": "Traditional Chinese"
+      }
+    },
+    {
+      "column": "Tags",
+      "to": "_tags"
+    },
+    {
+      "column": "Count",
+      "to": "_quantity"
+    },
+    {
+      "column": "Purchase Price",
+      "to": "_paid",
+      "replace": {
+        "0": "",
+        "0.00": ""
+      }
+    },
+    {
+      "column": "Alter",
+      "to": "altered"
+    }
+  ]
+}
