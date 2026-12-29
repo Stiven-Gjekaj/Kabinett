@@ -369,8 +369,19 @@ class _BundleScreen extends StatelessWidget {
       }
       cancel.check();
       replace
-          ? await bundle.restore(app.store, app.photos, RestoreMode.match)
-          : await bundle.apply(app.store, app.photos);
+          ? await bundle.restore(
+              app.store,
+              app.photos,
+              RestoreMode.match,
+              onProgress: report,
+              cancel: cancel,
+            )
+          : await bundle.apply(
+              app.store,
+              app.photos,
+              onProgress: report,
+              cancel: cancel,
+            );
       return true;
     });
     if ((done ?? false) && context.mounted) {

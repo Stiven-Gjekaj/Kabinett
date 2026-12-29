@@ -221,6 +221,7 @@ class _BackupList extends StatelessWidget {
         app.photos,
         mode,
         onProgress: report,
+        cancel: cancel,
       );
     });
     if (result == null || !context.mounted) return;
