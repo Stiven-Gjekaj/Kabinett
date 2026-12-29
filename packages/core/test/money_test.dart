@@ -1,0 +1,52 @@
+import 'package:kabinett_core/kabinett_core.dart';
+import 'package:test/test.dart';
+
+void main() {
+  test('An amount that a person typed is exact', () {
+    void check(String typed, int? minor, [String unit = 'EUR']) {
+      final money = parseMoney(typed, 'EUR');
+      expect(money?.minor, minor, reason: typed);
+      if (minor != null) expect(money!.currency, unit, reason: typed);
+    }
+
+    check('12.50', 1250);
+    check('12,5', 1250);
+    check('0.29', 29);
+    check('1.234,56', 123456);
+    check('1,234.56', 123456);
+    check('1,234', 123400);
+    check('1.234.567', 123456700);
+    check('1 234,5', 123450);
+    check("1'000", 100000);
+    check('-3', -300);
+    check('€ 5', 500);
+    check('5 USD', 500, 'USD');
+    check(r'$5', 500, 'USD');
+    check('JPY 500', 500, 'JPY');
+    check('KWD 1.234', 1234, 'KWD');
+    check('12.500', 1250000);
+    check('12.505,1', 1250510);
+    check('1.2345', null);
+    check('', null);
+    check('abc', null);
+    check('1.2.3,4,5', null);
+    check('9999999999999', null);
+  });
+
+  test('An Australian dollar stays an Australian dollar', () {
+    expect(parseMoney(r'$5', 'AUD')!.currency, 'AUD');
+  });
+
+  test('An amount goes to text and back', () {
+    for (final money in const [
+      Money(5, 'EUR'),
+      Money(-1250, 'EUR'),
+      Money(500, 'JPY'),
+      Money(1, 'KWD'),
+    ]) {
+      final back = parseMoney(moneyText(money), money.currency)!;
+      expect(back.minor, money.minor);
+    }
+    expect(moneyText(const Money(5, 'EUR')), '0.05');
+  });
+}
