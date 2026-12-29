@@ -60,6 +60,24 @@ jobs:
             > app/android/key.properties
       - name: Build
         run: ./scripts/build-release.sh "${{ matrix.target }}"
+      - name: Start the packaged app on Linux
+        if: matrix.target == 'linux'
+        run: |
+          tar -xzf release/Kabinett-Linux.tar.gz -C "$RUNNER_TEMP"
+          code=0
+          xvfb-run -a dbus-run-session -- \
+            timeout 20 "$RUNNER_TEMP/Kabinett/kabinett" || code=$?
+          # The app must still run when the time is over. Then the code is 124.
+          [ "$code" = 124 ]
+      - name: Start the packaged app on Windows
+        if: matrix.target == 'windows'
+        shell: pwsh
+        run: |
+          Expand-Archive release/Kabinett-Windows.zip $env:RUNNER_TEMP
+          $app = Start-Process "$env:RUNNER_TEMP/Kabinett/kabinett.exe" -PassThru
+          Start-Sleep 20
+          if ($app.HasExited) { throw "The app stopped with $($app.ExitCode)." }
+          Stop-Process $app
       - uses: actions/upload-artifact@v7
         with:
           name: release-${{ matrix.target }}
