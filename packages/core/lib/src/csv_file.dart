@@ -126,7 +126,12 @@ final _formulaStart = RegExp(r'^[=+\-@\t\r]');
 
 /// Puts one column of a file into one place of the collection.
 class CsvColumn {
-  const CsvColumn(this.header, this.target, {this.replace = const {}});
+  const CsvColumn(
+    this.header,
+    this.target, {
+    this.replace = const {},
+    this.scale = 1,
+  });
 
   final String header;
 
@@ -137,7 +142,18 @@ class CsvColumn {
   /// the cell has no value.
   final Map<String, String> replace;
 
+  /// Each number is multiplied by this. An app with ratings from 1 to 10 has
+  /// 0.5 here.
+  final double scale;
+
   String read(String cell) {
+    final text = _replaced(cell);
+    if (scale == 1) return text;
+    final number = double.tryParse(text.trim());
+    return number == null ? text : '${number * scale}';
+  }
+
+  String _replaced(String cell) {
     if (replace.isEmpty) return cell;
     final folded = foldText(cell);
     for (final MapEntry(:key, :value) in replace.entries) {
@@ -173,7 +189,16 @@ class CsvMap {
       if (!isFieldKey(target) && CsvPart.of(target) == null) {
         inner.fail('to', 'There is no place "$target"');
       }
-      columns.add(CsvColumn(inner.text('column'), target, replace: replace));
+      final scale = inner.number('scale') ?? 1;
+      if (scale <= 0) inner.fail('scale', 'This must be more than 0');
+      columns.add(
+        CsvColumn(
+          inner.text('column'),
+          target,
+          replace: replace,
+          scale: scale.toDouble(),
+        ),
+      );
       inner.finish();
     }
     final map = CsvMap(

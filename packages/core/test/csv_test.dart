@@ -128,6 +128,24 @@ void main() {
     expect(body(second), body(text));
   });
 
+  test('A column can multiply its numbers', () async {
+    final map = CsvMap.fromJson({
+      'id': 'x',
+      'name': 'X',
+      'typeId': cardTypeId,
+      'needs': ['Name'],
+      'columns': [
+        {'column': 'Name', 'to': 'name'},
+        {'column': 'Score', 'to': 'power', 'scale': 0.5},
+      ],
+    });
+    final result = await plan('Name,Score\nA,7\nB,\nC,x\n', map: map);
+    expect(result.problems.single.line, 4);
+    await result.apply();
+    final a = (await things()).first;
+    expect((await library.thing(a.id))!.fieldValues, contains('3.5'));
+  });
+
   test('A changed export changes only that item', () async {
     final id = await library.addThing(collection, {
       'name': 'Old',
