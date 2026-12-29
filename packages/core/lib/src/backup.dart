@@ -315,15 +315,22 @@ class Backups {
     PhotoFolder photos,
     RestoreMode mode, {
     Report? onProgress,
+    Cancel? cancel,
   }) async {
     final data = await open(info);
-    final result = await restoreData(store, data, mode);
+    final result = await restoreData(
+      store,
+      data,
+      mode,
+      onProgress: (part) => onProgress?.call(part / 2),
+      cancel: cancel,
+    );
     // The data is safe now. A damaged photo must not stop the restore.
     var missing = 0;
     var done = 0;
     final hashes = data.photoHashes;
     for (final hash in hashes) {
-      onProgress?.call(++done / hashes.length);
+      onProgress?.call(0.5 + 0.5 * ++done / hashes.length);
       if (photos.has(hash)) continue;
       final bytes = await place.read('${info.device}/photos/$hash.jpg');
       try {

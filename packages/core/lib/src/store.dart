@@ -8,6 +8,7 @@ import 'clock.dart';
 import 'database.dart';
 import 'field.dart';
 import 'ids.dart';
+import 'job.dart';
 import 'lookup_def.dart';
 import 'reader.dart';
 import 'text.dart';
@@ -216,7 +217,11 @@ class Store {
   // -------------------------------------------------------------------------
 
   /// Saves edits of the user in one transaction, together with their history.
-  Future<void> write(Iterable<Edit> edits) async {
+  Future<void> write(
+    Iterable<Edit> edits, {
+    Report? onProgress,
+    Cancel? cancel,
+  }) async {
     final list = edits.toList();
     if (list.isEmpty) return;
     await _change(() async {
@@ -234,7 +239,14 @@ class Store {
         if (edit.fields[deletedField] != true) touch.add(edit.id);
       }
       await _touchOwners(patches, touch, stamp);
-      await _mergeAll(patches.values, const [], origin: null, local: true);
+      await _mergeAll(
+        patches.values,
+        const [],
+        origin: null,
+        local: true,
+        onProgress: onProgress,
+        cancel: cancel,
+      );
     });
   }
 
@@ -301,6 +313,8 @@ class Store {
     String? origin,
     bool checkClock = true,
     Future<void> Function()? inTransaction,
+    Report? onProgress,
+    Cancel? cancel,
   }) async {
     final result = MergeResult();
     final list = patches.toList();
@@ -330,8 +344,11 @@ class Store {
         origin: origin,
         local: false,
         result: result,
+        onProgress: onProgress,
+        cancel: cancel,
       );
       await inTransaction?.call();
+      cancel?.check();
     });
     if (marks.isNotEmpty) await _forgetFreePages();
     return result;
@@ -437,6 +454,8 @@ class Store {
     required String? origin,
     required bool local,
     MergeResult? result,
+    Report? onProgress,
+    Cancel? cancel,
   }) async {
     final patches = incoming.toList();
     if (patches.length > _partSize) {
@@ -445,6 +464,7 @@ class Store {
       patches.sort((a, b) => a.kind.index - b.kind.index);
     }
     var first = true;
+    var done = 0;
     for (final part in patches.slices(_partSize).followedBy([
       if (patches.isEmpty) const <RecordPatch>[],
     ])) {
@@ -456,6 +476,9 @@ class Store {
         result: result,
       );
       first = false;
+      done += part.length;
+      onProgress?.call(patches.isEmpty ? 1 : done / patches.length);
+      cancel?.check();
     }
   }
 

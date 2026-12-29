@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 import 'data_file.dart';
 import 'database.dart';
 import 'ids.dart';
+import 'job.dart';
 import 'store.dart';
 
 /// Tells if the app holds no data yet.
@@ -20,10 +21,17 @@ Future<bool> isEmptyStore(Store store) async =>
 ///
 /// An import into an empty app and a merge from a file are the same. All goes
 /// into one transaction, so a failure changes nothing.
-Future<MergeResult> mergeData(Store store, DataFile file) => store.merge(
+Future<MergeResult> mergeData(
+  Store store,
+  DataFile file, {
+  Report? onProgress,
+  Cancel? cancel,
+}) => store.merge(
   file.records,
   file.purges,
   inTransaction: () => _addHistory(store, file.history),
+  onProgress: onProgress,
+  cancel: cancel,
 );
 
 Future<void> _addHistory(Store store, List<HistoryRow> history) async {
@@ -89,11 +97,18 @@ class RestoreResult {
 Future<RestoreResult> restoreData(
   Store store,
   DataFile file,
-  RestoreMode mode,
-) async {
+  RestoreMode mode, {
+  Report? onProgress,
+  Cancel? cancel,
+}) async {
   final result = RestoreResult();
   if (await isEmptyStore(store)) {
-    result.broughtBack = (await mergeData(store, file)).added;
+    result.broughtBack = (await mergeData(
+      store,
+      file,
+      onProgress: onProgress,
+      cancel: cancel,
+    )).added;
     return result;
   }
   final db = store.db;
@@ -224,14 +239,18 @@ Future<RestoreResult> restoreData(
       }
     }
     // Two parts, so that each delete is later than an edit inside the item.
-    await store.write([
-      for (final edit in edits)
-        if (edit.fields[deletedField] != true) edit,
-    ]);
+    await store.write(
+      [
+        for (final edit in edits)
+          if (edit.fields[deletedField] != true) edit,
+      ],
+      onProgress: onProgress,
+      cancel: cancel,
+    );
     await store.write([
       for (final edit in edits)
         if (edit.fields[deletedField] == true) edit,
-    ]);
+    ], cancel: cancel);
   });
   return result;
 }

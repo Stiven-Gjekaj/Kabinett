@@ -222,7 +222,7 @@ void main() {
           onProgress: (_) {},
         );
         await bundle.preview(empty.store);
-        await bundle.apply(empty.store, empty.photos);
+        await bundle.apply(empty.store, empty.photos, onProgress: (_) {});
         await bundle.close();
       }),
     );

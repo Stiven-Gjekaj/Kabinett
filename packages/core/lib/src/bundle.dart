@@ -203,23 +203,40 @@ class OpenedBundle {
       store.previewMerge(data.records, data.purges);
 
   /// Joins the bundle with the data of the app.
-  Future<MergeResult> apply(Store store, PhotoFolder folder) =>
-      _withPhotos(folder, () => mergeData(store, data));
+  Future<MergeResult> apply(
+    Store store,
+    PhotoFolder folder, {
+    Report? onProgress,
+    Cancel? cancel,
+  }) => _withPhotos(
+    folder,
+    cancel,
+    () => mergeData(store, data, onProgress: onProgress, cancel: cancel),
+  );
 
   Future<RestoreResult> restore(
     Store store,
     PhotoFolder folder,
-    RestoreMode mode,
-  ) => _withPhotos(folder, () => restoreData(store, data, mode));
+    RestoreMode mode, {
+    Report? onProgress,
+    Cancel? cancel,
+  }) => _withPhotos(
+    folder,
+    cancel,
+    () =>
+        restoreData(store, data, mode, onProgress: onProgress, cancel: cancel),
+  );
 
   /// The photos go first. If the data fails after that, they go away again.
   Future<T> _withPhotos<T>(
     PhotoFolder folder,
+    Cancel? cancel,
     Future<T> Function() apply,
   ) async {
     final added = <String>[];
     try {
       for (final hash in photos) {
+        cancel?.check();
         if (folder.has(hash)) continue;
         await folder.take(hash, File(p.join(_staging.path, '$hash.jpg')));
         added.add(hash);

@@ -218,6 +218,37 @@ void main() {
       expect(await rows(small), await rows(a));
     });
 
+    test('reports its progress, and a stop changes nothing', () async {
+      final shelf = await addCollection(a);
+      await a.write([
+        for (var i = 0; i < 1300; i++)
+          Edit(RecordKind.thing, 'thing-$i', {'owner': shelf}),
+      ]);
+      final all = await a.readSince(0, limit: 1 << 30);
+      final before = await b.fingerprint();
+      final cancel = Cancel();
+      final parts = <double>[];
+      await expectLater(
+        b.merge(
+          all.patches,
+          all.purges,
+          onProgress: (part) {
+            parts.add(part);
+            if (parts.length == 2) cancel.stop();
+          },
+          cancel: cancel,
+        ),
+        throwsA(isA<CancelledException>()),
+      );
+      expect(parts, hasLength(2));
+      expect(await b.fingerprint(), before);
+      expect(b.lastSeq, 0);
+      parts.clear();
+      await b.merge(all.patches, all.purges, onProgress: parts.add);
+      expect(parts.last, 1);
+      expect(parts, hasLength(greaterThan(2)));
+    });
+
     test('changes nothing when a part of it fails', () async {
       final shelf = await addCollection(a);
       await b.write([
