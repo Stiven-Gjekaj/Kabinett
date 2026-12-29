@@ -1,0 +1,25 @@
+{
+  "repository": "Stiven-Gjekaj/Kabinett",
+  "asset": "Kabinett.ipa",
+  "changelog": "CHANGELOG.md",
+  "app": {
+    "name": "Kabinett",
+    "bundleIdentifier": "io.github.stivengjekaj.kabinett",
+    "developerName": "Stiven",
+    "subtitle": "One app for each thing that you collect.",
+    "localizedDescription": "Kabinett manages your collections: trading cards, books, comics, music, games, coins, stamps, figures, and something with no database.\n\nIt has 20 types of collections, and you can make your own type without code. Search \"Do I have this?\" in a shop, scan a barcode, see which items of a set you miss, and keep a wishlist, loans, and values.\n\nThere is no account and no server. Your devices sync on your own Wi-Fi. The app makes backups in a folder that you select, and it exports everything to an open format.",
+    "iconURL": "https://raw.githubusercontent.com/Stiven-Gjekaj/Kabinett/main/assets/icon.png",
+    "tintColor": "#B8391F",
+    "category": "utilities",
+    "minOSVersion": "15.0",
+    "screenshots": [],
+    "appPermissions": {
+      "entitlements": [],
+      "privacy": {
+        "NSCameraUsageDescription": "Kabinett uses the camera to take photos of your items and to read barcodes.",
+        "NSLocalNetworkUsageDescription": "Kabinett finds your other devices on the same Wi-Fi and syncs with them.",
+        "NSPhotoLibraryUsageDescription": "Kabinett adds the photos that you select to your items."
+      }
+    }
+  }
+}

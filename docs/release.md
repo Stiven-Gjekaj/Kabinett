@@ -51,6 +51,13 @@ If the validator of the types changed, also write the new commit in
 `.kabinett-commit` of the
 [gallery](https://github.com/Stiven-Gjekaj/Kabinett-Gallery).
 
+## SideStore
+
+[sidestore.json](sidestore.json) is the entry for
+[the SideStore source](https://github.com/Stiven-Gjekaj/sidestore-source) of the
+owner. Copy it one time to `apps/kabinett.json` in that repository and push it.
+After that, the source finds each new release itself.
+
 ## Google and Android in 2027
 
 Google wants to know who makes each app, also outside its store. These facts
