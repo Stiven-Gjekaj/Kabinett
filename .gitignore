@@ -16,3 +16,6 @@ key.properties
 
 # Pictures of a test run
 pictures/
+
+# Files of a release
+release/
