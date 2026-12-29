@@ -1,0 +1,113 @@
+name: CI
+
+on:
+  push:
+    branches: ["**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/flutter
+      - name: Check the format
+        run: dart format --output=none --set-exit-if-changed packages/core app/lib app/test app/integration_test
+      - name: Check the core
+        run: cd packages/core && dart analyze && dart test
+      - name: Check the app
+        run: cd app && flutter analyze && flutter test
+      - name: Check the built-in types
+        run: cd packages/core && dart run bin/kabinett_check.dart files ../../app/assets/types/*.json
+
+  # Each job makes items, edits, exports, and restores in the real app.
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, device: linux }
+          - { os: windows-latest, device: windows }
+          - { os: macos-latest, device: macos }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/flutter
+      - name: Test the core
+        if: matrix.device != 'linux'
+        run: cd packages/core && dart test
+      - name: Prepare a screen, a keyring, and the network names
+        if: matrix.device == 'linux'
+        run: |
+          sudo apt-get install -qy xvfb gnome-keyring dbus-x11 avahi-daemon \
+            gstreamer1.0-plugins-base gstreamer1.0-plugins-good
+          sudo systemctl start avahi-daemon
+      - name: Run the app
+        run: ./scripts/test-device.sh "${{ matrix.device }}"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures-${{ matrix.device }}
+          path: pictures
+
+  ios:
+    runs-on: macos-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/flutter
+      - name: Start a simulator
+        run: |
+          id=$(xcrun simctl list devices available -j |
+            jq -r '[.devices | to_entries[] | select(.key | contains("iOS"))
+              | .value[] | select(.name | startswith("iPhone"))][-1].udid')
+          xcrun simctl boot "$id"
+          xcrun simctl bootstatus "$id" -b
+          echo "DEVICE=$id" >> "$GITHUB_ENV"
+      - name: Run the app
+        run: ./scripts/test-device.sh "$DEVICE"
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: pictures-ios
+          path: pictures
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: ./.github/actions/flutter
+      - name: Permit the fast emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' |
+            sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Run the app
+        uses: ReactiveCircus/android-emulator-runner@e93c997dcab69054e999e3924af3d21c4a736e13 # v2.9.0
+        with:
+          api-level: 35
+          arch: x86_64
+          target: google_apis
+          ram-size: 4096M
+          disk-size: 8192M
+          disable-animations: true
+          script: ./scripts/test-device.sh emulator-5554
