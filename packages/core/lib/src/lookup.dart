@@ -267,17 +267,40 @@ class LookupClient {
   final DateTime Function() _now;
   final _next = <String, DateTime>{};
 
-  Future<List<LookupResult>> search(TypeDef type, String text) =>
-      _results(type, type.lookup?.search, {'query': text.trim()});
+  /// Searches by text. [from] is one of the sources of the type. Without it,
+  /// the first source that can search answers.
+  Future<List<LookupResult>> search(
+    TypeDef type,
+    String text, {
+    LookupDef? from,
+  }) {
+    final lookup =
+        from ?? type.lookups.where((l) => l.search != null).firstOrNull;
+    // A quotation mark can end a text in the request of a source.
+    final plain = text.replaceAll(RegExp(r'["\\\x00-\x1f]'), ' ').trim();
+    return _results(type, lookup, lookup?.search, {'query': plain});
+  }
 
-  Future<List<LookupResult>> barcode(TypeDef type, String code) =>
-      _results(type, type.lookup?.barcode, {'barcode': code.trim()});
+  Future<List<LookupResult>> barcode(
+    TypeDef type,
+    String code, {
+    LookupDef? from,
+  }) {
+    final lookup =
+        from ?? type.lookups.where((l) => l.barcode != null).firstOrNull;
+    final digits = code.replaceAll(RegExp('[^0-9A-Za-z]'), '');
+    return _results(type, lookup, lookup?.barcode, {'barcode': digits});
+  }
 
   /// Reads the full data of a search result, if the source has more.
-  Future<LookupResult> detail(TypeDef type, LookupResult result) async {
-    final request = type.lookup?.detail;
+  Future<LookupResult> detail(
+    TypeDef type,
+    LookupResult result, {
+    required LookupDef from,
+  }) async {
+    final request = from.detail;
     if (request == null) return result;
-    final found = await _results(type, request, {'id': result.id});
+    final found = await _results(type, from, request, {'id': result.id});
     final same = found.where((each) => each.variant == result.variant);
     final full = same.firstOrNull ?? found.first;
     return LookupResult(
@@ -292,10 +315,10 @@ class LookupClient {
 
   Future<List<LookupResult>> _results(
     TypeDef type,
+    LookupDef? lookup,
     RequestDef? request,
     Map<String, String> slots,
   ) async {
-    final lookup = type.lookup;
     if (lookup == null || request == null || slots.values.first.isEmpty) {
       throw const LookupException(LookupProblem.notFound);
     }
@@ -310,7 +333,10 @@ class LookupClient {
   }
 
   Future<List<LookupSet>> sets(TypeDef type, {void Function(int)? onPage}) =>
-      _pages(type, type.lookup?.sets, const {}, onPage, (item, request) {
+      _pages(type.setSource, type.setSource?.sets, const {}, onPage, (
+        item,
+        request,
+      ) {
         final id = _text(request.id, item);
         final name = _text(request.name, item);
         if (id == null || name == null) return const [];
@@ -329,10 +355,10 @@ class LookupClient {
     int version = 1,
     void Function(int count)? onPage,
   }) async {
-    final lookup = type.lookup!;
+    final lookup = type.setSource!;
     final slots = {'setId': set.id, 'setName': set.name};
     final results = await _pages(
-      type,
+      lookup,
       lookup.setEntries,
       slots,
       onPage,
@@ -388,13 +414,12 @@ class LookupClient {
   }
 
   Future<List<T>> _pages<T>(
-    TypeDef type,
+    LookupDef? lookup,
     RequestDef? request,
     Map<String, String> slots,
     void Function(int count)? onPage,
     List<T> Function(Object? item, RequestDef request) read,
   ) async {
-    final lookup = type.lookup;
     if (lookup == null || request == null) {
       throw const LookupException(LookupProblem.notFound);
     }
@@ -635,7 +660,11 @@ class LookupClient {
     if (rule == null) return null;
     Object? value = rule.constant;
     for (final path in rule.paths) {
-      final found = _at(item, path, extra);
+      var found = _at(item, path, extra);
+      if (rule.after case final String mark when found is String) {
+        final at = found.indexOf(mark);
+        found = at < 0 ? null : found.substring(at + mark.length);
+      }
       if (found == null || found == '' || found is Map) continue;
       if (found is List && found.isEmpty) continue;
       value = found;

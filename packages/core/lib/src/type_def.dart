@@ -48,7 +48,7 @@ class TypeDef {
     this.badge,
     this.carryOver = const [],
     this.identity = const [],
-    this.lookup,
+    this.lookups = const [],
   });
 
   /// Reads a type file. Throws [InvalidFileException] with the first problem.
@@ -158,9 +158,7 @@ class TypeDef {
       badge: badge,
       carryOver: references('carryOver', keys),
       identity: references('identity', thingKeys),
-      lookup: rawLookup == null
-          ? null
-          : LookupDef.fromJson(rawLookup, 'lookup', storable),
+      lookups: LookupDef.readAll(rawLookup, storable),
     );
     reader.finish();
     return type;
@@ -219,7 +217,16 @@ class TypeDef {
   final String? badge;
   final List<String> carryOver;
   final List<String> identity;
-  final LookupDef? lookup;
+
+  /// The online sources. The user selects one if there are more.
+  final List<LookupDef> lookups;
+
+  /// The source that gives full sets.
+  LookupDef? get setSource =>
+      lookups.where((lookup) => lookup.sets != null).firstOrNull;
+
+  /// Each host that the type contacts.
+  Set<String> get hosts => {for (final lookup in lookups) ...lookup.hosts};
 
   FieldDef? thingField(String? key) =>
       thingFields.where((f) => f.key == key).firstOrNull;
@@ -252,7 +259,7 @@ class TypeDef {
     String? Function()? badge,
     List<String>? carryOver,
     List<String>? identity,
-    LookupDef? Function()? lookup,
+    List<LookupDef>? lookups,
   }) => TypeDef(
     id: id ?? this.id,
     version: version ?? this.version,
@@ -272,7 +279,7 @@ class TypeDef {
     badge: badge == null ? this.badge : badge(),
     carryOver: carryOver ?? this.carryOver,
     identity: identity ?? this.identity,
-    lookup: lookup == null ? this.lookup : lookup(),
+    lookups: lookups ?? this.lookups,
   );
 
   Map<String, Object?> toJson() => {
@@ -296,7 +303,7 @@ class TypeDef {
     },
     'carryOver': carryOver,
     'identity': identity,
-    'lookup': lookup?.toJson(),
+    'lookup': LookupDef.writeAll(lookups),
   };
 
   String toFileText() =>

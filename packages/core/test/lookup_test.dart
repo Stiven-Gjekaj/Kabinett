@@ -398,6 +398,61 @@ void main() {
     });
   });
 
+  test('A rule keeps the text after a mark, and else the constant', () async {
+    final type = typeWith({
+      'search': {
+        'url': 'https://api.example.com/{query}',
+        'items': '*',
+        'name': 'n',
+        'fields': {
+          'variant': {
+            'path': 'code',
+            'after': '_',
+            'const': 'normal',
+            'replace': {'p1': 'Holo'},
+          },
+        },
+      },
+    });
+    final found = await LookupClient(
+      SavedTransport({
+        // The client removes the quotation mark.
+        'https://api.example.com/x': {
+          'a': {'n': '1', 'code': 'OP-1_p1'},
+          'b': {'n': '2', 'code': 'OP-1'},
+        },
+      }),
+    ).search(type, '"x"');
+    expect(found.map((f) => f.values['variant']), ['Holo', 'Normal']);
+  });
+
+  test('A type can have more than one source', () async {
+    final one = typeWith({'search': search}).lookups.single.toJson();
+    final type = TypeDef.fromJson({
+      ...typeJson(),
+      'lookup': [
+        {...one, 'source': 'No search'}..remove('search'),
+        one,
+      ],
+    });
+    expect(TypeDef.fromJson(type.toJson()).lookups, hasLength(2));
+    final net = SavedTransport({
+      'https://api.example.com/cards?q=x': {
+        'data': [
+          {'id': '1', 'name': 'One'},
+        ],
+      },
+    });
+    expect(await LookupClient(net).search(type, 'x'), hasLength(1));
+    expect(
+      () => TypeDef.fromJson({
+        ...typeJson(),
+        'lookup': [one, one, one, one],
+      }),
+      throwsA(isA<InvalidFileException>()),
+    );
+  });
+
   test('Private addresses are not public', () {
     for (final address in [
       '127.0.0.1', '10.0.0.1', '172.16.0.1', '192.168.1.1', '169.254.1.1', //

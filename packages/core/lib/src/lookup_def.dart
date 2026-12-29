@@ -29,6 +29,7 @@ class ValueRule {
     this.prefix = '',
     this.suffix = '',
     this.take,
+    this.after,
   });
 
   factory ValueRule.fromJson(Object? json, String path) {
@@ -65,6 +66,7 @@ class ValueRule {
       take: reader.has('take')
           ? reader.integer('take', min: 1, max: 1000)
           : null,
+      after: reader.optionalText('after', max: 10),
     );
     reader.finish();
     return rule;
@@ -88,6 +90,9 @@ class ValueRule {
   /// The largest number of characters or list entries to keep.
   final int? take;
 
+  /// Keeps only the text after this mark. Without the mark there is no value.
+  final String? after;
+
   Object toJson() {
     final simple =
         paths.length == 1 &&
@@ -96,7 +101,8 @@ class ValueRule {
         join == ', ' &&
         prefix.isEmpty &&
         suffix.isEmpty &&
-        take == null;
+        take == null &&
+        after == null;
     if (simple) return paths.single;
     return {
       if (paths.length == 1) 'path': paths.single,
@@ -107,6 +113,7 @@ class ValueRule {
       if (prefix.isNotEmpty) 'prefix': prefix,
       if (suffix.isNotEmpty) 'suffix': suffix,
       if (take != null) 'take': take,
+      if (after != null) 'after': after,
     };
   }
 }
@@ -450,6 +457,35 @@ class LookupDef {
     reader.finish();
     return lookup;
   }
+
+  /// Reads the "lookup" of a type: nothing, one source, or a list.
+  static List<LookupDef> readAll(Object? json, Set<String> fieldKeys) {
+    final list = switch (json) {
+      null => const <Object?>[],
+      final List<Object?> list => list,
+      _ => [json],
+    };
+    if (list.length > 3) {
+      throw const InvalidFileException(
+        'A type can have 3 sources',
+        path: 'lookup',
+      );
+    }
+    return [
+      for (final (i, raw) in list.indexed)
+        LookupDef.fromJson(
+          raw,
+          json is List ? 'lookup[$i]' : 'lookup',
+          fieldKeys,
+        ),
+    ];
+  }
+
+  static Object? writeAll(List<LookupDef> all) => switch (all) {
+    [] => null,
+    [final one] => one.toJson(),
+    _ => [for (final each in all) each.toJson()],
+  };
 
   final String source;
   final String site;

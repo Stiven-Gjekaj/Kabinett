@@ -1192,13 +1192,13 @@ class Store {
       return keys.contains(key) ? key : null;
     }
 
-    LookupDef? lookup;
+    var lookups = const <LookupDef>[];
     final rawLookup = state['lookup'];
     if (rawLookup != null) {
       try {
-        lookup = LookupDef.fromJson(rawLookup, 'lookup', keys);
+        lookups = LookupDef.readAll(rawLookup, keys);
       } on InvalidFileException {
-        lookup = null;
+        lookups = const [];
       }
     }
     return TypeDef(
@@ -1223,7 +1223,7 @@ class Store {
       badge: known('badge'),
       carryOver: texts('carryOver'),
       identity: texts('identity').where(keys.contains).toList(),
-      lookup: lookup,
+      lookups: lookups,
     );
   }
 
@@ -1244,7 +1244,7 @@ class Store {
     'badge': type.badge,
     'carryOver': type.carryOver,
     'identity': type.identity,
-    'lookup': type.lookup?.toJson(),
+    'lookup': LookupDef.writeAll(type.lookups),
     for (final (i, field) in type.thingFields.indexed)
       'f:${field.key}': {'in': 'thing', 'at': i, 'def': field.toJson()},
     for (final (i, field) in type.copyFields.indexed)
@@ -1450,10 +1450,8 @@ TypeDef readStoredType(String definition) {
     badge: card['badge'] as String?,
     carryOver: texts('carryOver'),
     identity: texts('identity'),
-    lookup: json['lookup'] == null
-        ? null
-        : LookupDef.fromJson(json['lookup'], 'lookup', {
-            for (final field in thingFields) field.key,
-          }),
+    lookups: LookupDef.readAll(json['lookup'], {
+      for (final field in thingFields) field.key,
+    }),
   );
 }
