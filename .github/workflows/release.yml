@@ -1,0 +1,92 @@
+name: Release
+
+# A tag such as v0.1.0 builds the app and publishes it. To build the files of
+# an existing tag again, run the workflow by hand with that tag selected.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, target: ios }
+          - { os: macos-latest, target: macos }
+          - { os: windows-latest, target: windows }
+          # An app that is built on an old Linux also runs on a new one.
+          - { os: ubuntu-22.04, target: linux }
+          - { os: ubuntu-latest, target: android }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - name: Compare the tag with the version of the app
+        if: github.ref_type == 'tag'
+        run: ./scripts/build-release.sh check "$GITHUB_REF_NAME"
+      - uses: actions/setup-java@v6
+        if: matrix.target == 'android'
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: ./.github/actions/flutter
+      - name: Get the signing key
+        if: matrix.target == 'android'
+        env:
+          KEY: ${{ secrets.ANDROID_KEY }}
+          PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -z "$KEY" ]; then
+            echo "::warning::There is no signing key, so this release has no APK."
+            exit 0
+          fi
+          umask 077
+          base64 -d <<< "$KEY" > "$RUNNER_TEMP/kabinett.jks"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=kabinett\nkeyPassword=%s\n' \
+            "$RUNNER_TEMP/kabinett.jks" "$PASSWORD" "$PASSWORD" \
+            > app/android/key.properties
+      - name: Build
+        run: ./scripts/build-release.sh "${{ matrix.target }}"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-${{ matrix.target }}
+          path: release
+          if-no-files-found: ignore
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: release
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          (cd release && sha256sum Kabinett* > SHA256SUMS.txt && cat SHA256SUMS.txt)
+          ./scripts/build-release.sh notes "$GITHUB_REF_NAME" > notes.md
+          if gh release view "$GITHUB_REF_NAME" > /dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" release/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" release/* --verify-tag \
+              --title "Kabinett $GITHUB_REF_NAME" --notes-file notes.md
+          fi
