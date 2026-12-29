@@ -72,6 +72,9 @@ To update, replace the folder. The data is in a different place, and it stays.
 
 ## Linux
 
+The app is built on Ubuntu 24.04. It needs a system that is as new as that, such
+as Debian 13. It does not start on Ubuntu 22.04.
+
 The app needs GTK 3, libsecret with a keyring, GStreamer, and Avahi. On Ubuntu
 and Debian:
 
