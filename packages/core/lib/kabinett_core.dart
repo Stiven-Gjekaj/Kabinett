@@ -5,6 +5,7 @@ export 'src/backup.dart';
 export 'src/bundle.dart';
 export 'src/checklist.dart';
 export 'src/clock.dart';
+export 'src/csv_file.dart';
 export 'src/data_file.dart' show DataFile;
 export 'src/database.dart';
 export 'src/expression.dart' show Expression, ExpressionException;

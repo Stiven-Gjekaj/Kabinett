@@ -1,0 +1,313 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:kabinett_core/kabinett_core.dart';
+import 'package:test/test.dart';
+
+import 'support.dart';
+
+CsvTable table(String text) => CsvTable.read(utf8.encode(text));
+
+const euro = CsvOptions(currency: 'EUR');
+
+void main() {
+  late Store store;
+  late Library library;
+  late String collection;
+
+  setUp(() async {
+    store = await openStore();
+    library = Library(store);
+    collection = await library.addCollection(cardType(), 'Cards');
+  });
+  tearDown(() => store.close());
+
+  Future<CsvPlan> plan(
+    String text, {
+    CsvMap? map,
+    CsvOptions options = euro,
+  }) async {
+    final file = table(text);
+    return CsvPlan.make(
+      library,
+      collection,
+      file,
+      map ?? CsvMap.guess(cardType(), file.headers),
+      options,
+    );
+  }
+
+  Future<List<ThingSummary>> things() =>
+      store.db.queryThings(ThingQuery(collectionId: collection)).get();
+
+  test('The reader accepts the files of different programs', () {
+    const text = 'Name;Number\r\n"A; b";"=""007"""\r\n;\r\n';
+    final semicolons = table('\ufeff$text');
+    expect(semicolons.headers, ['Name', 'Number']);
+    expect(semicolons.rows, [
+      ['A; b', '007'],
+    ]);
+    final wide = Uint8List.fromList([
+      0xff, 0xfe, //
+      for (final unit in 'Name\tNumber\né\t1'.codeUnits) ...[
+        unit & 0xff,
+        unit >> 8,
+      ],
+    ]);
+    expect(CsvTable.read(wide).rows.single, ['é', '1']);
+    expect(CsvTable.read(latin1.encode('Name,X\né,1')).rows.single.first, 'é');
+    for (final bad in ['', 'Name', 'PK\u0003\u0004']) {
+      expect(() => table(bad), throwsA(isA<InvalidFileException>()));
+    }
+  });
+
+  test('An export of a collection imports again with no change', () async {
+    final shelf = await library.addLocation('Room');
+    final box = await library.addLocation('Box, 1', parent: shelf);
+    final id = await library.addThing(collection, {
+      'name': '=cmd|"x"',
+      'set_name': 'Base',
+      'number': '1',
+      'power': -0.0 + 5,
+    });
+    final first = (await library.copiesOf(id)).single.id;
+    await library.editCopy(first, {
+      'condition': 'Mint',
+      'paid': const Money(1250, 'JPY').toJson(),
+      'acquired': '2026-01',
+      'location': box,
+      'notes': '-5 "quoted"\nline',
+      'v:grade': 9.5,
+    });
+    await library.addValue(first, const Money(99, 'EUR'), date: '2026-02-01');
+    await library.addCopy(id);
+    await library.setTag([id], await library.tag('Best'), true);
+    await library.addThing(
+      collection,
+      {'name': 'Wish'},
+      copies: 0,
+      wanted: true,
+    );
+
+    final text = await exportCsv(library, collection);
+    final file = table(text);
+    expect(file.rows, hasLength(3));
+    expect(text, contains("'=cmd"));
+    expect(text, contains("'-5"));
+    final again = await plan(text);
+    expect(again.problems, isEmpty);
+    expect(again.count(CsvAction.unchanged), 3);
+    expect(again.isEmpty, isTrue);
+
+    // The same file fills a second, empty collection.
+    final other = await library.addCollection(cardType(), 'Other');
+    final copy = await CsvPlan.make(
+      library,
+      other,
+      file,
+      CsvMap.guess(cardType(), file.headers),
+      euro,
+    );
+    await copy.apply();
+    final second = await exportCsv(library, other);
+    List<List<String>> body(String text) {
+      final parsed = table(text);
+      final skip = {
+        parsed.headers.indexOf('Thing id'),
+        parsed.headers.indexOf('Copy id'),
+      };
+      return [
+        for (final row in parsed.rows)
+          [
+            for (final (i, cell) in row.indexed)
+              if (!skip.contains(i)) cell,
+          ],
+      ]..sort((a, b) => '$a'.compareTo('$b'));
+    }
+
+    expect(body(second), body(text));
+  });
+
+  test('A changed export changes only that item', () async {
+    final id = await library.addThing(collection, {
+      'name': 'Old',
+      'set_name': 'Base',
+    });
+    await library.addThing(collection, {'name': 'Stay'});
+    final text = await exportCsv(library, collection);
+    final next = await plan(text.replaceFirst('Old', 'New'));
+    expect(next.count(CsvAction.change), 1);
+    expect(next.count(CsvAction.unchanged), 1);
+    await next.apply();
+    expect((await library.thing(id))!.title, 'New');
+    expect(await things(), hasLength(2));
+  });
+
+  test('Rows with the same identity become copies of one item', () async {
+    final result = await plan(
+      'Name,Set,Number,Quantity,Price\n'
+      'A,Base,1,2,1.50\n'
+      'A,BASE,1,1,2\n'
+      'B,Base,2,0,\n',
+    );
+    expect(result.count(CsvAction.add), 2);
+    expect(result.count(CsvAction.copyOfRow), 1);
+    expect(result.newCopies, 3);
+    await result.apply();
+    final all = await things();
+    expect(all.map((t) => (t.title, t.copies)), [('A', 3), ('B', 0)]);
+    final paid = [
+      for (final copy in await library.copiesOf(all.first.id)) copy.paidMinor,
+    ];
+    expect(paid.toSet(), {150, 200});
+  });
+
+  test('An item that exists is skipped, or it gets a copy', () async {
+    await library.addThing(collection, {
+      'name': 'A',
+      'set_name': 'Base',
+      'number': '1',
+    });
+    const text = 'Name,Set,Number\nA,Base,1\nNew,Base,2\n';
+    final skip = await plan(text);
+    expect(skip.count(CsvAction.skip), 1);
+    expect(skip.count(CsvAction.add), 1);
+    final add = await plan(
+      text,
+      options: const CsvOptions(
+        currency: 'EUR',
+        existing: CsvExisting.addCopies,
+      ),
+    );
+    expect(add.count(CsvAction.addToExisting), 1);
+    await add.apply();
+    expect((await things()).first.copies, 2);
+  });
+
+  test('An item on the wishlist gets the copy of the file', () async {
+    await library.addThing(
+      collection,
+      {'name': 'A', 'set_name': 'Base', 'number': '1'},
+      copies: 0,
+      wanted: true,
+    );
+    final result = await plan('Name,Set,Number\nA,Base,1\n');
+    await result.apply();
+    final thing = (await things()).single;
+    expect((thing.copies, thing.wanted), (1, false));
+  });
+
+  test('A bad row fails with its line, column, value, and reason', () async {
+    const text =
+        'Name,Power,Date acquired,Price,Quantity\n'
+        'Good,5,2020/10/25,1,1\n'
+        'Bad,much,yesterday,free,-1\n'
+        ',5,,,\n';
+    final result = await plan(text);
+    expect(result.count(CsvAction.add), 1);
+    expect(result.count(CsvAction.fail), 2);
+    expect(
+      result.problems.map((p) => (p.line, p.column, p.value)),
+      containsAll([
+        (3, 'Power', 'much'),
+        (3, 'Date acquired', 'yesterday'),
+        (3, 'Price', 'free'),
+        (3, 'Quantity', '-1'),
+        (4, 'Name', ''),
+      ]),
+    );
+    expect(result.problemFile(), contains("'-1"));
+    final loose = await plan(
+      text,
+      options: const CsvOptions(currency: 'EUR', leaveOutBadValues: true),
+    );
+    expect(loose.count(CsvAction.add), 2);
+    expect(loose.count(CsvAction.fail), 1);
+    expect(loose.problems, isNotEmpty);
+  });
+
+  test('A map replaces text, and the first column with a value wins', () async {
+    final map = CsvMap.fromJson({
+      'id': 'test',
+      'name': 'Test app',
+      'typeId': cardTypeId,
+      'needs': ['Shelf', 'Main'],
+      'columns': [
+        {'column': 'Main', 'to': 'name'},
+        {'column': 'Second', 'to': 'name'},
+        {
+          'column': 'Foil',
+          'to': 'variant',
+          'replace': {'foil': 'Holo', '*': 'Normal'},
+        },
+        {
+          'column': 'Shelf',
+          'to': '_wanted',
+          'replace': {'to-read': 'yes', '*': ''},
+        },
+        {
+          'column': 'Stars',
+          'to': 'power',
+          'replace': {'0': ''},
+        },
+        {'column': 'Owned', 'to': '_quantity'},
+        {'column': 'Place', 'to': '_location'},
+      ],
+    });
+    const text =
+        'Main,Second,Foil,Shelf,Stars,Owned,Place\n'
+        'A,X,FOIL,to-read,0,0,Box / 1\n'
+        ',B,none,read,3,0,box / 2\n';
+    expect(map.fits(table(text).headers), isTrue);
+    expect(map.fits(['Shelf']), isFalse);
+    final result = await plan(
+      text,
+      map: map,
+      options: const CsvOptions(currency: 'EUR', copyForEach: true),
+    );
+    await result.apply();
+    final [a, b] = await things();
+    expect((a.title, a.wanted, a.copies), ('A', true, 0));
+    expect(a.values, containsPair('variant', 'Holo'));
+    expect(a.values['power'], isNull);
+    expect((b.title, b.wanted, b.copies), ('B', false, 1));
+    expect(b.values, containsPair('variant', 'Normal'));
+    expect(b.values, containsPair('power', 3));
+    // The wished item has no copy, so only the place of B exists.
+    final names = await store.db.select(store.db.locations).get();
+    expect(names.map((l) => l.name).toSet(), {'box', '2'});
+  });
+
+  test('A stop in the middle saves nothing', () async {
+    final rows = [for (var i = 0; i < 500; i++) 'Item $i,$i'];
+    final result = await plan('Name,Number\n${rows.join('\n')}\n');
+    final cancel = Cancel();
+    await expectLater(
+      result.apply(
+        cancel: cancel,
+        onProgress: (part) {
+          if (part > 0.5) cancel.stop();
+        },
+      ),
+      throwsA(isA<CancelledException>()),
+    );
+    expect(await things(), isEmpty);
+  });
+
+  test('An import completes the entries of a set', () async {
+    final set = await library.addSet(
+      collection,
+      'Base',
+      entries: [
+        const ChecklistEntry(
+          id: '22222222-2222-4222-8222-222222222222',
+          label: 'A',
+          values: {'name': 'A', 'set_name': 'Base', 'number': '1'},
+        ),
+      ],
+    );
+    await (await plan('Name,Set,Number\nA,Base,1\n')).apply();
+    final entries = await library.watchEntries(set).first;
+    expect(entries.single.owned, isTrue);
+  });
+}

@@ -311,7 +311,7 @@ class Library {
     }
     await db.transaction(() async {
       await store.write(edits);
-      await _linkEntries(collectionId, ids);
+      await linkThings(collectionId, ids);
     });
     return ids;
   }
@@ -715,11 +715,20 @@ class Library {
   }
 
   /// Connects new things with the open entries of all sets.
-  Future<void> _linkEntries(String collectionId, List<String> ids) async {
-    final things = await (db.select(
-      db.things,
-    )..where((t) => t.id.isIn(ids) & t.identityKey.isNotNull())).get();
-    await _link(collectionId, things);
+  Future<void> linkThings(String collectionId, List<String> ids) async {
+    if (ids.isEmpty) return;
+    final wanted = ids.toSet();
+    final things =
+        await (db.select(db.things)..where(
+              (t) =>
+                  t.collectionId.equals(collectionId) &
+                  t.identityKey.isNotNull(),
+            ))
+            .get();
+    await _link(collectionId, [
+      for (final thing in things)
+        if (wanted.contains(thing.id)) thing,
+    ]);
   }
 
   Future<void> _link(

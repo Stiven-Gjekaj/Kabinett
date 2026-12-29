@@ -166,6 +166,11 @@ class HttpTransport implements LookupTransport {
       rethrow;
     } on TimeoutException {
       throw const LookupException(LookupProblem.offline);
+    } on TlsException {
+      throw const LookupException(
+        LookupProblem.refused,
+        'The certificate of the source is not correct',
+      );
     } on IOException {
       throw const LookupException(LookupProblem.offline);
     }

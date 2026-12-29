@@ -1,0 +1,945 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
+import 'package:csv/csv.dart';
+import 'package:drift/drift.dart';
+
+import 'database.dart';
+import 'field.dart';
+import 'ids.dart';
+import 'job.dart';
+import 'library.dart';
+import 'money.dart';
+import 'reader.dart';
+import 'store.dart';
+import 'text.dart';
+import 'type_def.dart';
+
+const maxCsvBytes = 64 * 1024 * 1024;
+const maxCsvRows = 100000;
+const maxCopiesInRow = 999;
+
+/// The parts of a copy or a thing that are not fields of the type.
+enum CsvPart {
+  condition('_condition', 'Condition'),
+  paid('_paid', 'Price paid'),
+  currency('_currency', 'Currency'),
+  acquired('_acquired', 'Date acquired'),
+  location('_location', 'Location'),
+  notes('_notes', 'Notes'),
+  tags('_tags', 'Tags'),
+  wanted('_wanted', 'On the wishlist'),
+  quantity('_quantity', 'Number of copies'),
+  value('_value', 'Value'),
+  thing('_thing', 'Thing id'),
+  copy('_copy', 'Copy id');
+
+  const CsvPart(this.id, this.label);
+
+  final String id;
+  final String label;
+
+  static CsvPart? of(String id) =>
+      values.where((part) => part.id == id).firstOrNull;
+}
+
+/// The text of a file, as a head and rows.
+class CsvTable {
+  CsvTable(this.headers, this.rows);
+
+  /// Reads a file of Excel or of a different app.
+  factory CsvTable.read(Uint8List bytes) {
+    if (bytes.length > maxCsvBytes) {
+      throw const InvalidFileException('The file is too large');
+    }
+    if (bytes.length > 1 && bytes[0] == 0x50 && bytes[1] == 0x4b) {
+      throw const InvalidFileException(
+        'This is not a CSV file. Save the spreadsheet as CSV first.',
+      );
+    }
+    final List<List<dynamic>> raw;
+    try {
+      raw = csv.decode(_text(bytes));
+    } on FormatException {
+      throw const InvalidFileException('This is not a correct CSV file');
+    }
+    if (raw.length < 2) {
+      throw const InvalidFileException('The file has no rows');
+    }
+    if (raw.length > maxCsvRows + 1) {
+      throw const InvalidFileException('The file has more than 100000 rows');
+    }
+    final rows = [
+      for (final row in raw) [for (final cell in row) _plain('${cell ?? ''}')],
+    ];
+    final head = rows.removeAt(0);
+    if (head.length > 500 || head.every((cell) => cell.isEmpty)) {
+      throw const InvalidFileException('The first row must hold the names');
+    }
+    rows.removeWhere((row) => row.every((cell) => cell.isEmpty));
+    return CsvTable(head, rows);
+  }
+
+  final List<String> headers;
+  final List<List<String>> rows;
+
+  static String _text(Uint8List bytes) {
+    if (bytes.length > 1 && bytes[0] == 0xff && bytes[1] == 0xfe) {
+      return _utf16(bytes, Endian.little);
+    }
+    if (bytes.length > 1 && bytes[0] == 0xfe && bytes[1] == 0xff) {
+      return _utf16(bytes, Endian.big);
+    }
+    try {
+      final text = utf8.decode(bytes);
+      return text.startsWith('\ufeff') ? text.substring(1) : text;
+    } on FormatException {
+      // An old version of Excel does not write UTF-8.
+      return latin1.decode(bytes);
+    }
+  }
+
+  static String _utf16(Uint8List bytes, Endian endian) {
+    final data = ByteData.sublistView(bytes);
+    return String.fromCharCodes([
+      for (var i = 2; i + 1 < bytes.length; i += 2) data.getUint16(i, endian),
+    ]);
+  }
+
+  /// Removes the marks that keep a spreadsheet from a change of the text.
+  static String _plain(String cell) {
+    final text = cell.trim();
+    if (text.length >= 3 && text.startsWith('="') && text.endsWith('"')) {
+      return text.substring(2, text.length - 1);
+    }
+    if (text.length > 1 &&
+        text.startsWith("'") &&
+        _formulaStart.hasMatch(text.substring(1))) {
+      return text.substring(1);
+    }
+    return text;
+  }
+}
+
+/// A cell that starts like this can run as a formula in a spreadsheet.
+final _formulaStart = RegExp(r'^[=+\-@\t\r]');
+
+/// Puts one column of a file into one place of the collection.
+class CsvColumn {
+  const CsvColumn(this.header, this.target, {this.replace = const {}});
+
+  final String header;
+
+  /// The key of a field, or the id of a [CsvPart].
+  final String target;
+
+  /// The new text for a text. A star is each other text. Empty text means that
+  /// the cell has no value.
+  final Map<String, String> replace;
+
+  String read(String cell) {
+    if (replace.isEmpty) return cell;
+    final folded = foldText(cell);
+    for (final MapEntry(:key, :value) in replace.entries) {
+      if (key != '*' && foldText(key) == folded) return value;
+    }
+    return cell.isEmpty ? cell : replace['*'] ?? cell;
+  }
+}
+
+/// Knows the columns of the file of one app.
+class CsvMap {
+  const CsvMap({
+    required this.id,
+    required this.name,
+    required this.typeId,
+    required this.needs,
+    required this.columns,
+  });
+
+  factory CsvMap.fromJson(Object? json, [String path = '']) {
+    final reader = ObjectReader(json, path);
+    final columns = <CsvColumn>[];
+    for (final (i, raw) in reader.list('columns', max: 200).indexed) {
+      final inner = ObjectReader(raw, reader.at('columns[$i]'));
+      final replace = <String, String>{};
+      if (inner.has('replace')) {
+        final pairs = ObjectReader(inner.raw('replace'), inner.at('replace'));
+        for (final key in pairs.keys) {
+          replace[key] = pairs.text(key, required: false);
+        }
+      }
+      final target = inner.text('to');
+      if (!isFieldKey(target) && CsvPart.of(target) == null) {
+        inner.fail('to', 'There is no place "$target"');
+      }
+      columns.add(CsvColumn(inner.text('column'), target, replace: replace));
+      inner.finish();
+    }
+    final map = CsvMap(
+      id: reader.text('id'),
+      name: reader.text('name'),
+      typeId: reader.text('typeId'),
+      needs: reader.texts('needs', max: 20),
+      columns: columns,
+    );
+    reader.finish();
+    return map;
+  }
+
+  /// Makes a map from names that agree with the names of the fields. It always
+  /// understands a file that Kabinett wrote.
+  factory CsvMap.guess(TypeDef type, List<String> headers) {
+    final places = {
+      for (final (label, target) in csvColumns(type)) foldText(label): target,
+    };
+    for (final field in [...type.thingFields, ...type.copyFields]) {
+      if (!field.isCalculated) places.putIfAbsent(field.key, () => field.key);
+    }
+    final title = type.thingField(type.title);
+    if (title != null && !title.isCalculated) {
+      for (final name in const ['name', 'title', 'item']) {
+        places.putIfAbsent(name, () => title.key);
+      }
+    }
+    const others = {
+      'quantity': CsvPart.quantity, 'qty': CsvPart.quantity, //
+      'count': CsvPart.quantity, 'amount': CsvPart.quantity,
+      'price': CsvPart.paid, 'purchase price': CsvPart.paid,
+      'cost': CsvPart.paid, 'paid': CsvPart.paid,
+      'purchase date': CsvPart.acquired, 'date bought': CsvPart.acquired,
+      'folder': CsvPart.location, 'comment': CsvPart.notes,
+      'comments': CsvPart.notes, 'grade': CsvPart.condition,
+    };
+    for (final MapEntry(:key, :value) in others.entries) {
+      places.putIfAbsent(key, () => value.id);
+    }
+    final columns = <CsvColumn>[];
+    final used = <String>{};
+    for (final header in headers) {
+      final target = places[foldText(header)];
+      if (target != null && used.add(target)) {
+        columns.add(CsvColumn(header, target));
+      }
+    }
+    return CsvMap(
+      id: 'guess',
+      name: '',
+      typeId: type.id,
+      needs: const [],
+      columns: columns,
+    );
+  }
+
+  final String id;
+  final String name;
+  final String typeId;
+
+  /// The columns that only a file of this app has together.
+  final List<String> needs;
+
+  /// If two columns go to one place, the first one with a value wins.
+  final List<CsvColumn> columns;
+
+  bool fits(List<String> headers) {
+    final known = headers.map(foldText).toSet();
+    return needs.isNotEmpty && needs.every((n) => known.contains(foldText(n)));
+  }
+}
+
+/// The columns of an export of this type, with the place of each one.
+List<(String label, String target)> csvColumns(TypeDef type) {
+  final labels = <String>{};
+  String free(String label, String other) {
+    var name = label;
+    if (!labels.add(foldText(name))) {
+      name = '$label ($other)';
+      if (!labels.add(foldText(name))) labels.add(foldText(name = other));
+    }
+    return name;
+  }
+
+  final parts = [
+    for (final part in CsvPart.values)
+      if (part != CsvPart.quantity) (free(part.label, part.id), part.id),
+  ];
+  return [
+    parts.firstWhere((each) => each.$2 == CsvPart.thing.id),
+    parts.firstWhere((each) => each.$2 == CsvPart.copy.id),
+    for (final field in type.visibleThingFields)
+      (free(field.label, field.key), field.key),
+    ...parts.where(
+      (each) => each.$2 != CsvPart.thing.id && each.$2 != CsvPart.copy.id,
+    ),
+    for (final field in type.visibleCopyFields)
+      (free(field.label, field.key), field.key),
+  ];
+}
+
+/// Writes a collection as CSV, with one row for each copy.
+///
+/// A thing without a copy has one row. A text that a spreadsheet can run as a
+/// formula gets a mark in front of it.
+Future<String> exportCsv(Library library, String collectionId) async {
+  final db = library.db;
+  final type = (await library.typeOfCollection(collectionId))!;
+  final columns = csvColumns(type);
+  final things =
+      await (db.select(db.things)
+            ..where((t) => t.collectionId.equals(collectionId) & t.alive)
+            ..orderBy([
+              (t) => OrderingTerm(expression: t.sortTitle),
+              (t) => OrderingTerm(expression: t.id),
+            ]))
+          .get();
+  final copies = <String, List<CopyRow>>{};
+  final inCollection = db.selectOnly(db.things)
+    ..addColumns([db.things.id])
+    ..where(db.things.collectionId.equals(collectionId));
+  for (final copy
+      in await (db.select(db.copies)
+            ..where((c) => c.alive & c.thingId.isInQuery(inCollection))
+            ..orderBy([
+              (c) => OrderingTerm(expression: c.createdAt),
+              (c) => OrderingTerm(expression: c.id),
+            ]))
+          .get()) {
+    (copies[copy.thingId] ??= []).add(copy);
+  }
+  final locations = {
+    for (final row in await (db.select(
+      db.locations,
+    )..where((l) => l.alive)).get())
+      row.id: row,
+  };
+  final tags = <String, List<String>>{};
+  for (final row
+      in await db
+          .customSelect(
+            'SELECT x.thing_id AS thing, g.name AS name FROM thing_tags x '
+            'JOIN tags g ON g.id = x.tag_id WHERE g.alive ORDER BY g.name',
+          )
+          .get()) {
+    (tags[row.read<String>('thing')] ??= []).add(row.read('name'));
+  }
+  final values = <String, Money>{};
+  for (final row
+      in await (db.select(db.copyValues)
+            ..where((v) => v.alive)
+            ..orderBy([
+              (v) => OrderingTerm(expression: v.date),
+              (v) => OrderingTerm(expression: v.id),
+            ]))
+          .get()) {
+    values[row.copyId] = Money(row.minor, row.currency);
+  }
+
+  String safe(String text) => _formulaStart.hasMatch(text) ? "'$text" : text;
+  final rows = <List<Object?>>[
+    [for (final (label, _) in columns) safe(label)],
+  ];
+  for (final thing in things) {
+    final fields = jsonDecode(thing.fieldValues) as Map<String, Object?>;
+    for (final copy in copies[thing.id] ?? const [null]) {
+      final own = copy == null
+          ? const <String, Object?>{}
+          : jsonDecode(copy.fieldValues) as Map<String, Object?>;
+      final paid = copy?.paidMinor == null
+          ? null
+          : Money(copy!.paidMinor!, copy.paidCurrency!);
+      final value = values[copy?.id];
+      rows.add([
+        for (final (_, target) in columns)
+          switch (CsvPart.of(target)) {
+            CsvPart.thing => thing.id,
+            CsvPart.copy => copy?.id ?? '',
+            CsvPart.condition => safe(copy?.condition ?? ''),
+            CsvPart.paid => paid == null ? '' : moneyText(paid),
+            CsvPart.currency => paid?.currency ?? '',
+            CsvPart.acquired => copy?.acquired ?? '',
+            CsvPart.location => safe(
+              Library.pathOf(copy?.locationId, locations).join(' / '),
+            ),
+            CsvPart.notes => safe(copy?.notes ?? ''),
+            CsvPart.tags => safe((tags[thing.id] ?? const []).join('; ')),
+            CsvPart.wanted => displayText(thing.wanted),
+            CsvPart.value =>
+              value == null ? '' : '${moneyText(value)} ${value.currency}',
+            CsvPart.quantity => '',
+            null => switch (type.thingField(target) != null
+                ? fields[target]
+                : own[target]) {
+              final num number => displayText(number),
+              final List<Object?> list => safe(list.join('; ')),
+              final other => safe(displayText(other)),
+            },
+          },
+      ]);
+    }
+  }
+  // Excel reads UTF-8 only with this mark.
+  return '\ufeff${csv.encode(rows)}\r\n';
+}
+
+/// What to do with an item that the collection has already.
+enum CsvExisting { skip, addCopies }
+
+class CsvOptions {
+  const CsvOptions({
+    required this.currency,
+    this.existing = CsvExisting.skip,
+    this.copyForEach = false,
+    this.leaveOutBadValues = false,
+  });
+
+  /// The currency of an amount that has no currency.
+  final String currency;
+  final CsvExisting existing;
+
+  /// Gives one copy to an item that has none in the file. Many people never
+  /// fill in the number of copies in their old app.
+  final bool copyForEach;
+
+  /// Imports a row without the values that do not fit. If this is off, the
+  /// row fails.
+  final bool leaveOutBadValues;
+}
+
+/// One value that did not fit.
+class CsvProblem {
+  const CsvProblem(this.line, this.column, this.value, this.reason);
+
+  /// The number of the row in the file. The head is row 1.
+  final int line;
+  final String column;
+  final String value;
+  final String reason;
+}
+
+enum CsvAction { add, copyOfRow, addToExisting, skip, change, unchanged, fail }
+
+/// What the import does with one row.
+class CsvRow {
+  CsvRow(this.line, this.title, this.action, {this.copies = 0});
+  final int line;
+  final String title;
+  final CsvAction action;
+  final int copies;
+}
+
+/// An import that changed nothing yet. The user sees this first.
+class CsvPlan {
+  CsvPlan._(this._library, this._collectionId, this._source);
+
+  final Library _library;
+  final String _collectionId;
+  final String _source;
+  final rows = <CsvRow>[];
+  final problems = <CsvProblem>[];
+  final _edits = <List<Edit>>[];
+  final _newThings = <String>[];
+
+  int count(CsvAction action) =>
+      rows.where((row) => row.action == action).length;
+
+  int get newCopies => rows.fold(0, (sum, row) => sum + row.copies);
+
+  bool get isEmpty => _edits.isEmpty;
+
+  /// Reads each row and compares it with the collection.
+  static Future<CsvPlan> make(
+    Library library,
+    String collectionId,
+    CsvTable table,
+    CsvMap map,
+    CsvOptions options, {
+    Report? onProgress,
+    Cancel? cancel,
+  }) async {
+    final type = (await library.typeOfCollection(collectionId))!;
+    final plan = CsvPlan._(library, collectionId, map.name);
+    final maker = await _PlanMaker.open(plan, type, map, options);
+    for (final (i, row) in table.rows.indexed) {
+      maker.add(table.headers, row, i + 2);
+      if (i % 200 == 199) {
+        onProgress?.call(i / table.rows.length);
+        // Let the screen draw, and let the user stop this.
+        await Future<void>.delayed(Duration.zero);
+        cancel?.check();
+      }
+    }
+    maker.finish();
+    return plan;
+  }
+
+  /// Saves all rows, or no row.
+  Future<void> apply({Report? onProgress, Cancel? cancel}) async {
+    const step = 200;
+    await _library.db.transaction(() async {
+      for (var i = 0; i < _edits.length; i += step) {
+        cancel?.check();
+        final end = i + step > _edits.length ? _edits.length : i + step;
+        await _library.store.write(
+          _edits.sublist(i, end).expand((edits) => edits),
+        );
+        onProgress?.call(0.9 * end / _edits.length);
+      }
+      cancel?.check();
+      await _library.linkThings(_collectionId, _newThings);
+    });
+    onProgress?.call(1);
+  }
+
+  /// The rows that failed as a CSV file, so that the user can correct them.
+  String problemFile() =>
+      '\ufeff${csv.encode([
+        ['Row', 'Column', 'Value', 'Reason'],
+        for (final each in problems) ['${each.line}', each.column, _formulaStart.hasMatch(each.value) ? "'${each.value}" : each.value, each.reason],
+      ])}\r\n';
+}
+
+class _Known {
+  _Known(this.id, this.title, {required this.fromFile, required this.copies});
+  final String id;
+  final String title;
+  final bool fromFile;
+  int copies;
+}
+
+class _PlanMaker {
+  _PlanMaker(
+    this.plan,
+    this.type,
+    this.map,
+    this.options,
+    this.byIdentity,
+    this.things,
+    this.copies,
+    this.locations,
+    this.tags,
+    this.tagsOf,
+    this.erased,
+  );
+
+  static Future<_PlanMaker> open(
+    CsvPlan plan,
+    TypeDef type,
+    CsvMap map,
+    CsvOptions options,
+  ) async {
+    final db = plan._library.db;
+    final things = <String, ThingRow>{};
+    final counts = <String, int>{};
+    final copies = <String, CopyRow>{};
+    for (final row
+        in await (db.select(db.things)..where(
+              (t) => t.collectionId.equals(plan._collectionId) & t.alive,
+            ))
+            .get()) {
+      things[row.id] = row;
+    }
+    for (final row in await (db.select(
+      db.copies,
+    )..where((c) => c.alive)).get()) {
+      if (!things.containsKey(row.thingId)) continue;
+      copies[row.id] = row;
+      counts[row.thingId] = (counts[row.thingId] ?? 0) + 1;
+    }
+    final rows = await (db.select(db.locations)..where((l) => l.alive)).get();
+    final locations = {for (final row in rows) row.id: row};
+    final tagsOf = <String, Set<String>>{};
+    for (final row in await db.select(db.thingTags).get()) {
+      (tagsOf[row.thingId] ??= {}).add(row.tagId);
+    }
+    return _PlanMaker(
+      plan,
+      type,
+      map,
+      options,
+      {
+        for (final thing in things.values)
+          ?thing.identityKey: _Known(
+            thing.id,
+            thing.title,
+            fromFile: false,
+            copies: counts[thing.id] ?? 0,
+          ),
+      },
+      things,
+      copies,
+      {
+        for (final row in rows)
+          _path(Library.pathOf(row.id, locations)): row.id,
+      },
+      {
+        for (final row in await (db.select(
+          db.tags,
+        )..where((t) => t.alive)).get())
+          foldText(row.name): row.id,
+      },
+      tagsOf,
+      {for (final row in await db.select(db.purges).get()) row.id},
+    );
+  }
+
+  final CsvPlan plan;
+  final TypeDef type;
+  final CsvMap map;
+  final CsvOptions options;
+  final Map<String, _Known> byIdentity;
+  final Map<String, ThingRow> things;
+  final Map<String, CopyRow> copies;
+  final Map<String, String> locations;
+  final Map<String, String> tags;
+  final Map<String, Set<String>> tagsOf;
+  final Set<String> erased;
+
+  /// The things of the file by the id that they have in the file.
+  final byFileId = <String, _Known>{};
+  final setup = <Edit>[];
+  final usedCopies = <String>{};
+
+  static String _path(List<String> names) => names.map(foldText).join('\u001f');
+
+  static final _yes = {'yes', 'true', '1', 'y', 'x'};
+  static final _no = {'no', 'false', '0', 'n'};
+
+  void add(List<String> headers, List<String> row, int line) {
+    final places = <String, int>{
+      for (final (i, header) in headers.indexed.toList().reversed)
+        foldText(header): i,
+    };
+    final cells = <String, (String value, CsvColumn column)>{};
+    final mapped = <String>{};
+    for (final column in map.columns) {
+      final at = places[foldText(column.header)];
+      if (at == null) continue;
+      mapped.add(column.target);
+      final value = at < row.length ? column.read(row[at]) : '';
+      if (value.isEmpty || cells.containsKey(column.target)) continue;
+      cells[column.target] = (value, column);
+    }
+    final bad = <CsvProblem>[];
+    void problem(String target, String reason) => bad.add(
+      CsvProblem(
+        line,
+        cells[target]?.$2.header ?? '',
+        cells[target]?.$1 ?? '',
+        reason,
+      ),
+    );
+    String? text(CsvPart part) => cells[part.id]?.$1;
+
+    Map<String, Object?> fields(List<FieldDef> defs) {
+      final out = <String, Object?>{};
+      for (final field in defs) {
+        final cell = cells[field.key]?.$1;
+        if (cell == null || field.isCalculated) continue;
+        final value = field.convert(cell);
+        if (value == null) {
+          problem(field.key, field.problemWith(cell) ?? 'This does not fit');
+        } else if (value is! List || value.isNotEmpty) {
+          out[field.key] = value;
+        }
+      }
+      return out;
+    }
+
+    final values = fields(type.thingFields);
+    final own = fields(type.copyFields);
+    final currency = text(CsvPart.currency)?.toUpperCase() ?? options.currency;
+    Money? money(CsvPart part) {
+      final cell = text(part);
+      if (cell == null) return null;
+      final amount = parseMoney(cell, currency);
+      if (amount == null) problem(part.id, 'This is not an amount');
+      return amount;
+    }
+
+    final paid = money(CsvPart.paid);
+    final worth = money(CsvPart.value);
+    String? acquired;
+    if (text(CsvPart.acquired) case final String cell) {
+      const date = FieldDef(key: 'd', label: 'd', kind: FieldKind.date);
+      acquired = date.convert(cell) as String?;
+      if (acquired == null) {
+        problem(CsvPart.acquired.id, date.problemWith(cell)!);
+      }
+    }
+    var quantity = 1;
+    if (text(CsvPart.quantity) case final String cell) {
+      final number = num.tryParse(cell);
+      if (number == null ||
+          number != number.roundToDouble() ||
+          number < 0 ||
+          number > maxCopiesInRow) {
+        problem(CsvPart.quantity.id, 'This is not a number of copies');
+      } else {
+        quantity = number.toInt();
+      }
+    }
+    bool? wanted;
+    if (text(CsvPart.wanted) case final String cell) {
+      final folded = foldText(cell);
+      wanted = _yes.contains(folded)
+          ? true
+          : _no.contains(folded)
+          ? false
+          : null;
+      if (wanted == null) problem(CsvPart.wanted.id, 'This must be yes or no');
+    }
+    final fileThing = text(CsvPart.thing);
+    final fileCopy = text(CsvPart.copy);
+    if (cells.containsKey(CsvPart.quantity.id)) {
+      if (quantity == 0 && options.copyForEach && wanted != true) quantity = 1;
+    } else if (wanted == true && fileCopy == null) {
+      quantity = 0;
+    } else if (fileThing != null &&
+        fileCopy == null &&
+        mapped.contains(CsvPart.copy.id)) {
+      // Kabinett wrote this row for a thing without a copy.
+      quantity = options.copyForEach && wanted != true ? 1 : 0;
+    }
+
+    final title = type.titleOf(type.calculate(values));
+    final missing = [
+      for (final field in type.visibleThingFields)
+        if (field.required && values[field.key] == null) field.label,
+    ];
+    if (title.isEmpty) missing.add(type.thingField(type.title)!.label);
+    for (final label in missing.toSet()) {
+      if (bad.any((each) => foldText(each.column) == foldText(label))) continue;
+      bad.add(CsvProblem(line, label, '', 'This is missing'));
+    }
+    plan.problems.addAll(bad);
+    if (missing.isNotEmpty || (bad.isNotEmpty && !options.leaveOutBadValues)) {
+      plan.rows.add(CsvRow(line, title, CsvAction.fail));
+      return;
+    }
+
+    Map<String, Object?> copyFields() => {
+      if (text(CsvPart.condition) case final String cell)
+        'condition': _condition(cell),
+      if (paid != null) 'paid': paid.toJson(),
+      'acquired': ?acquired,
+      if (text(CsvPart.location) case final String cell)
+        'location': ?_location(cell),
+      if (text(CsvPart.notes) case final String cell)
+        'notes': cell.length > maxLongText
+            ? cell.substring(0, maxLongText)
+            : cell,
+      for (final entry in own.entries) 'v:${entry.key}': entry.value,
+    };
+
+    // A row that names an item of this collection changes that item.
+    final present = things[fileThing];
+    if (present != null) {
+      _change(
+        present,
+        line,
+        mapped,
+        values,
+        wanted,
+        _tags(text(CsvPart.tags)).toSet(),
+        fileCopy,
+        copyFields(),
+      );
+      return;
+    }
+
+    List<Edit> newCopies(String thingId, int count) => [
+      for (var i = 0; i < count; i++) ..._copy(thingId, copyFields(), worth),
+    ];
+    final clock = plan._library.store.clock;
+    final identity = type.identityOf(type.calculate(values));
+    final known = byFileId[fileThing] ?? byIdentity[identity];
+    if (known == null) {
+      final id = newId();
+      plan._edits.add([
+        Edit(RecordKind.thing, id, {
+          'owner': plan._collectionId,
+          'created': clock.wallMillis,
+          'wanted': wanted == true && quantity == 0,
+          for (final entry in values.entries) 'v:${entry.key}': entry.value,
+          for (final tag in _tags(text(CsvPart.tags))) 'tag:$tag': true,
+        }),
+        ...newCopies(id, quantity),
+      ]);
+      plan._newThings.add(id);
+      final made = _Known(id, title, fromFile: true, copies: quantity);
+      if (identity != null) byIdentity[identity] = made;
+      if (fileThing != null) byFileId[fileThing] = made;
+      plan.rows.add(CsvRow(line, title, CsvAction.add, copies: quantity));
+      return;
+    }
+    final skip =
+        !known.fromFile &&
+        known.copies > 0 &&
+        options.existing == CsvExisting.skip;
+    if (skip || quantity == 0) {
+      plan.rows.add(CsvRow(line, title, CsvAction.skip));
+      return;
+    }
+    plan._edits.add([
+      ...newCopies(known.id, quantity),
+      Edit(RecordKind.thing, known.id, {'wanted': false}),
+    ]);
+    if (known.fromFile) known.copies += quantity;
+    plan.rows.add(
+      CsvRow(
+        line,
+        title,
+        known.fromFile ? CsvAction.copyOfRow : CsvAction.addToExisting,
+        copies: quantity,
+      ),
+    );
+  }
+
+  List<Edit> _copy(String thingId, Map<String, Object?> fields, Money? worth) {
+    final id = newId();
+    final clock = plan._library.store.clock;
+    return [
+      Edit(RecordKind.copy, id, {
+        'owner': thingId,
+        'created': clock.wallMillis,
+        ...fields,
+      }),
+      if (worth != null)
+        Edit(RecordKind.value, newId(), {
+          'owner': id,
+          'money': worth.toJson(),
+          'date': DateTime.fromMillisecondsSinceEpoch(clock.wallMillis)
+              .toIso8601String()
+              .substring(0, 10),
+          'source': plan._source,
+        }),
+    ];
+  }
+
+  /// Compares a row with its item. Only a real difference becomes an edit.
+  void _change(
+    ThingRow thing,
+    int line,
+    Set<String> mapped,
+    Map<String, Object?> values,
+    bool? wanted,
+    Set<String> newTags,
+    String? fileCopy,
+    Map<String, Object?> copyFields,
+  ) {
+    final edits = <Edit>[];
+    final old = jsonDecode(thing.fieldValues) as Map<String, Object?>;
+    final fields = <String, Object?>{
+      for (final field in type.thingFields)
+        if (mapped.contains(field.key) &&
+            !field.isCalculated &&
+            !_same(old[field.key], values[field.key]))
+          'v:${field.key}': values[field.key],
+      if (wanted != null && wanted != thing.wanted) 'wanted': wanted,
+    };
+    if (mapped.contains(CsvPart.tags.id)) {
+      final before = tagsOf[thing.id] ?? const <String>{};
+      for (final tag in newTags.difference(before)) {
+        fields['tag:$tag'] = true;
+      }
+      for (final tag in before.difference(newTags)) {
+        fields['tag:$tag'] = false;
+      }
+    }
+    if (fields.isNotEmpty) edits.add(Edit(RecordKind.thing, thing.id, fields));
+    var added = 0;
+    final copy = copies[fileCopy];
+    if (copy != null && copy.thingId == thing.id && usedCopies.add(copy.id)) {
+      final own = jsonDecode(copy.fieldValues) as Map<String, Object?>;
+      final before = {
+        'condition': copy.condition,
+        'paid': copy.paidMinor == null
+            ? null
+            : Money(copy.paidMinor!, copy.paidCurrency!).toJson(),
+        'acquired': copy.acquired,
+        'location': copy.locationId,
+        'notes': copy.notes.isEmpty ? null : copy.notes,
+        for (final field in type.copyFields) 'v:${field.key}': own[field.key],
+      };
+      final change = <String, Object?>{};
+      for (final MapEntry(:key, :value) in before.entries) {
+        final target = key.startsWith('v:') ? key.substring(2) : '_$key';
+        if (!mapped.contains(target)) continue;
+        if (!_same(value, copyFields[key])) {
+          change[key] = copyFields[key] ?? (key == 'notes' ? '' : null);
+        }
+      }
+      if (change.isNotEmpty) edits.add(Edit(RecordKind.copy, copy.id, change));
+    } else if (fileCopy == null && copyFields.isNotEmpty) {
+      // The user added a row for one more copy.
+      edits.addAll(_copy(thing.id, copyFields, null));
+      added = 1;
+    }
+    if (edits.isNotEmpty) plan._edits.add(edits);
+    plan.rows.add(
+      CsvRow(
+        line,
+        thing.title,
+        edits.isEmpty ? CsvAction.unchanged : CsvAction.change,
+        copies: added,
+      ),
+    );
+  }
+
+  static bool _same(Object? a, Object? b) =>
+      a is num && b is num ? a == b : jsonEncode(a) == jsonEncode(b);
+
+  String _condition(String cell) {
+    final folded = foldText(cell);
+    return type.conditions
+            .where((each) => foldText(each) == folded)
+            .firstOrNull ??
+        (cell.length > 60 ? cell.substring(0, 60) : cell);
+  }
+
+  /// Finds a place by its path, or makes each part that is missing.
+  String? _location(String cell) {
+    final names = [
+      for (final part in cell.split(' / '))
+        if (part.trim().isNotEmpty) part.trim(),
+    ];
+    String? parent;
+    for (var i = 0; i < names.length && i < 20; i++) {
+      final key = _path(names.sublist(0, i + 1));
+      final owner = parent;
+      parent = locations[key] ??= () {
+        final id = newId();
+        setup.add(
+          Edit(RecordKind.location, id, {'name': names[i], 'parent': owner}),
+        );
+        return id;
+      }();
+    }
+    return parent;
+  }
+
+  List<String> _tags(String? cell) {
+    final out = <String>[];
+    for (final part in (cell ?? '').split(RegExp('[;,]'))) {
+      final name = part.trim();
+      if (name.isEmpty || name.length > 60) continue;
+      final id = tags[foldText(name)] ??= () {
+        // An erased id never comes back.
+        var id = derivedId(['tag', foldText(name)]);
+        for (var round = 1; erased.contains(id); round++) {
+          id = derivedId(['tag', foldText(name), '$round']);
+        }
+        setup.add(
+          Edit(RecordKind.tag, id, {'name': name, deletedField: false}),
+        );
+        return id;
+      }();
+      if (!out.contains(id)) out.add(id);
+    }
+    return out;
+  }
+
+  void finish() {
+    if (setup.isNotEmpty) plan._edits.insert(0, setup);
+  }
+}
