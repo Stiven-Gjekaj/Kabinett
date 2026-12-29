@@ -1,0 +1,346 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:drift/native.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:kabinett_core/kabinett_core.dart';
+import 'package:path/path.dart' as p;
+import 'package:path_provider/path_provider.dart';
+import 'package:sodium/sodium_sumo.dart';
+
+import '../platform/backup_folder.dart';
+import '../platform/finder.dart';
+import '../platform/reminders.dart';
+import '../platform/secrets.dart';
+import 'gallery_client.dart';
+import 'settings.dart';
+
+const appVersion = '0.1.0';
+const appRepository = 'Stiven-Gjekaj/Kabinett';
+const galleryRepository = 'Stiven-Gjekaj/Kabinett-Gallery';
+
+/// How the last automatic backup went.
+enum BackupState { unknown, good, noFolder, folderGone, failed }
+
+/// All that the screens use. One object lives as long as the app.
+class Services {
+  Services._({
+    required this.root,
+    required this.work,
+    required this.store,
+    required this.photos,
+    required this.settings,
+    required this.secrets,
+    required this.sodium,
+    required this.builtInTypes,
+    required this.csvMaps,
+    required this.reminders,
+    LookupTransport? transport,
+    Finder? finder,
+  }) : library = Library(store),
+       transport =
+           transport ??
+           HttpTransport(
+             userAgent:
+                 'Kabinett/$appVersion (+https://github.com/$appRepository)',
+           ) {
+    lookup = LookupClient(
+      this.transport,
+      keyOf: (host) => secrets.read(lookupKeyName(host)),
+    );
+    gallery = GalleryClient(this.transport, File(p.join(root.path, 'gallery')));
+    sync = SyncService(
+      store: store,
+      photos: photos,
+      sodium: sodium,
+      keyBox: SyncKeyBox(secrets),
+      finder: finder ?? BonsoirFinder(),
+      deviceName: () => settings.deviceName,
+      onPhoto: (hash) => photoArrived.value++,
+    );
+    _writes = store.onWrite.listen((_) => _afterWrite());
+  }
+
+  /// Opens the data of the app. [root] is a folder that only a test gives.
+  static Future<Services> open({
+    Directory? root,
+    Secrets? secrets,
+    LookupTransport? transport,
+    Finder? finder,
+  }) async {
+    final folder = root ?? await getApplicationSupportDirectory();
+    await folder.create(recursive: true);
+    final work = Directory(p.join(folder.path, 'work'));
+    // A stopped job can leave a file here.
+    if (work.existsSync()) await work.delete(recursive: true);
+    await work.create();
+    final file = File(p.join(folder.path, 'kabinett.sqlite'));
+    await copyBeforeMigration(
+      file,
+      Directory(p.join(folder.path, 'before-update')),
+      KabinettDatabase.currentSchema,
+    );
+    final db = KabinettDatabase(
+      NativeDatabase.createInBackground(
+        file,
+        setup: (raw) => raw
+          ..execute('PRAGMA journal_mode = WAL')
+          ..execute('PRAGMA synchronous = NORMAL'),
+      ),
+    );
+    final results = await Future.wait<Object>([
+      Store.open(db),
+      Settings.open(File(p.join(folder.path, 'settings.json'))),
+      Future.sync(SodiumSumoInit.init),
+      _readTypes(),
+      _readMaps(),
+    ]);
+    return Services._(
+      root: folder,
+      work: work,
+      store: results[0] as Store,
+      settings: results[1] as Settings,
+      sodium: results[2] as SodiumSumo,
+      builtInTypes: results[3] as List<TypeDef>,
+      csvMaps: results[4] as List<CsvMap>,
+      photos: PhotoFolder(Directory(p.join(folder.path, 'photos'))),
+      secrets: secrets ?? PlatformSecrets(),
+      reminders: Reminders(),
+      transport: transport,
+      finder: finder,
+    );
+  }
+
+  static Future<List<String>> _assets(String folder) async {
+    final all = await AssetManifest.loadFromAssetBundle(rootBundle);
+    return Future.wait([
+      for (final name in all.listAssets())
+        if (name.startsWith(folder) && name.endsWith('.json'))
+          rootBundle.loadString(name, cache: false),
+    ]);
+  }
+
+  static Future<List<TypeDef>> _readTypes() async =>
+      [for (final text in await _assets('assets/types/')) TypeDef.parse(text)]
+        ..sort((a, b) => foldText(a.name).compareTo(foldText(b.name)));
+
+  static Future<List<CsvMap>> _readMaps() async => [
+    for (final text in await _assets('assets/maps/'))
+      CsvMap.fromJson(jsonDecode(text)),
+  ];
+
+  final Directory root;
+  final Directory work;
+  final Store store;
+  final Library library;
+  final PhotoFolder photos;
+  final Settings settings;
+  final Secrets secrets;
+  final SodiumSumo sodium;
+  final List<TypeDef> builtInTypes;
+  final List<CsvMap> csvMaps;
+  final Reminders reminders;
+  final LookupTransport transport;
+  late final LookupClient lookup;
+  late final GalleryClient gallery;
+  late final SyncService sync;
+  late final StreamSubscription<void> _writes;
+
+  /// Changes when a photo comes from a linked device.
+  final photoArrived = ValueNotifier(0);
+  final backupState = ValueNotifier(BackupState.unknown);
+
+  KabinettDatabase get db => store.db;
+
+  Timer? _afterWriteTimer;
+
+  void _afterWrite() {
+    _afterWriteTimer?.cancel();
+    _afterWriteTimer = Timer(const Duration(seconds: 5), () {
+      if (settings.reminders) unawaited(updateReminders());
+    });
+  }
+
+  // -------------------------------------------------------------------------
+  // Backups
+  // -------------------------------------------------------------------------
+
+  Backups get insideBackups => Backups(insidePlace(root));
+
+  Backups? get outsideBackups {
+    final address = settings.backupFolder;
+    return address == null ? null : Backups(openBackupFolder(address));
+  }
+
+  Future<void> _lastBackup = Future.value();
+
+  /// Makes a backup in the selected folder and inside the app.
+  ///
+  /// Only one backup runs at a time. Throws if none of the two places works.
+  Future<void> backUp(
+    BackupReason reason, {
+    Report? onProgress,
+    Cancel? cancel,
+  }) {
+    final next = _lastBackup
+        .then((_) {}, onError: (_) {})
+        .then((_) => _backUp(reason, onProgress, cancel));
+    _lastBackup = next;
+    return next;
+  }
+
+  Future<void> _backUp(
+    BackupReason reason,
+    Report? onProgress,
+    Cancel? cancel,
+  ) async {
+    await Directory(p.join(root.path, 'backups')).create(recursive: true);
+    final outside = outsideBackups;
+    var state = outside == null ? BackupState.noFolder : BackupState.good;
+    if (outside != null) {
+      try {
+        await outside.make(
+          store,
+          photos,
+          reason,
+          work: work,
+          onProgress: onProgress,
+          cancel: cancel,
+        );
+      } on CancelledException {
+        rethrow;
+      } on BackupPlaceException {
+        state = BackupState.folderGone;
+      } on Exception {
+        state = BackupState.failed;
+      }
+    }
+    try {
+      // With a good outside backup, the inside one is a second copy.
+      await insideBackups.make(
+        store,
+        photos,
+        reason,
+        work: work,
+        onProgress: outside == null ? onProgress : null,
+        cancel: cancel,
+      );
+    } on Exception {
+      if (state != BackupState.good) {
+        backupState.value = BackupState.failed;
+        rethrow;
+      }
+    }
+    backupState.value = state;
+  }
+
+  /// Asks for the outside folder. Gives false if the user stops.
+  Future<bool> selectBackupFolder() async {
+    final folder = await pickBackupFolder();
+    if (folder == null) return false;
+    settings
+      ..backupFolder = folder.address
+      ..backupFolderName = folder.name
+      ..askedForFolder = true;
+    await checkBackupFolder();
+    return true;
+  }
+
+  bool _checking = false;
+
+  /// Makes the backup of the day when data changed.
+  Future<void> dailyBackup({DateTime? now}) async {
+    if (_checking) return;
+    _checking = true;
+    try {
+      final today = now ?? DateTime.now();
+      final last = DateTime.fromMillisecondsSinceEpoch(
+        settings.lastDailyBackup,
+      );
+      final isToday =
+          last.year == today.year &&
+          last.month == today.month &&
+          last.day == today.day;
+      final seq = store.lastSeq;
+      if (isToday || seq == settings.backedUpSeq || seq == 0) {
+        await checkBackupFolder();
+        return;
+      }
+      await backUp(BackupReason.daily);
+      settings
+        ..lastDailyBackup = today.millisecondsSinceEpoch
+        ..backedUpSeq = seq;
+    } on Exception {
+      // The state shows the fault on the home screen.
+    } finally {
+      _checking = false;
+    }
+  }
+
+  /// Finds out if the outside folder still works.
+  Future<void> checkBackupFolder() async {
+    final address = settings.backupFolder;
+    if (address == null) {
+      backupState.value = BackupState.noFolder;
+      return;
+    }
+    try {
+      await openBackupFolder(address).list('');
+      backupState.value = BackupState.good;
+    } on Exception {
+      backupState.value = BackupState.folderGone;
+    }
+  }
+
+  // -------------------------------------------------------------------------
+  // Reminders and the life of the app
+  // -------------------------------------------------------------------------
+
+  Future<void> updateReminders() async {
+    final loans = await db
+        .customSelect(
+          'SELECT l.id AS id, l.borrower AS borrower, l.date_due AS due, '
+          't.title AS title FROM loans l JOIN copies c ON c.id = l.copy_id '
+          'JOIN things t ON t.id = c.thing_id WHERE l.alive AND c.alive '
+          'AND t.alive AND l.date_returned IS NULL AND l.date_due IS NOT NULL '
+          'ORDER BY l.date_due LIMIT 60',
+        )
+        .get();
+    await reminders.replaceAll([
+      if (settings.reminders)
+        for (final row in loans)
+          (
+            borrower: row.read<String>('borrower'),
+            title: row.read<String>('title'),
+            due: row.read<String>('due'),
+          ),
+    ]);
+  }
+
+  /// The app is on the screen.
+  Future<void> resume() async {
+    if (settings.syncOn) {
+      try {
+        await sync.start();
+      } on Exception {
+        // The settings show that the sync does not run.
+      }
+    }
+    await dailyBackup();
+  }
+
+  /// The app goes to the background. A phone stops the network soon.
+  Future<void> pause() async {
+    if (Platform.isIOS || Platform.isAndroid) await sync.stop();
+  }
+
+  Future<void> close() async {
+    _afterWriteTimer?.cancel();
+    await _writes.cancel();
+    await sync.close();
+    await settings.saved;
+    await store.close();
+  }
+}
