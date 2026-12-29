@@ -180,6 +180,81 @@ void main() {
     await d.close();
   });
 
+  group('a large merge', () {
+    test('gives the same result as many small ones', () async {
+      final shelf = await addCollection(a);
+      await a.write([
+        for (var i = 0; i < 1300; i++) ...[
+          Edit(RecordKind.thing, 'thing-$i', {
+            'owner': shelf,
+            'v:name': 'Item $i',
+          }),
+          Edit(RecordKind.copy, 'copy-$i', {'owner': 'thing-$i'}),
+        ],
+      ]);
+      await a.write([Edit.delete(RecordKind.thing, 'thing-700')]);
+      await a.purge(['thing-900']);
+      final all = await a.readSince(0, limit: 1 << 30);
+      // The worst order: each copy comes before its item.
+      final turned = all.patches.reversed.toList();
+      final result = await b.merge(turned, all.purges);
+      expect(result.added, all.patches.length);
+
+      final small = await openStore(wall);
+      addTearDown(small.close);
+      await small.merge(const [], all.purges);
+      for (var i = 0; i < turned.length; i += 200) {
+        await small.merge(turned.skip(i).take(200), const []);
+      }
+      Future<List<Object?>> rows(Store store) async => [
+        for (final table in ['collections', 'things', 'copies'])
+          for (final row
+              in await store.db
+                  .customSelect('SELECT * FROM $table ORDER BY id')
+                  .get())
+            '${row.data}',
+      ];
+      expect(await rows(b), await rows(a));
+      expect(await rows(small), await rows(a));
+    });
+
+    test('changes nothing when a part of it fails', () async {
+      final shelf = await addCollection(a);
+      await b.write([
+        Edit(RecordKind.location, 'thing-1200', {'name': 'Box'}),
+      ]);
+      await a.write([
+        for (var i = 0; i < 1300; i++)
+          Edit(RecordKind.thing, 'thing-$i', {'owner': shelf}),
+      ]);
+      final all = await a.readSince(0, limit: 1 << 30);
+      await expectLater(
+        b.merge(all.patches, all.purges),
+        throwsA(isA<InvalidFileException>()),
+      );
+      expect(await b.db.select(b.db.things).get(), isEmpty);
+      expect(await b.db.select(b.db.collections).get(), isEmpty);
+    });
+  });
+
+  test('a preview does not take back the clock of a write before it', () async {
+    final shelf = await addCollection(a);
+    final batch = await a.readSince(0, limit: 1 << 30);
+    final first = b.write([
+      Edit(RecordKind.location, 'box', {'name': 'Box'}),
+    ]);
+    final preview = b.previewMerge(batch.patches, batch.purges);
+    await Future.wait([first, preview]);
+    final seq = b.lastSeq;
+    await b.write([
+      Edit(RecordKind.location, 'case', {'name': 'Case'}),
+    ]);
+    expect(b.lastSeq, greaterThan(seq));
+    final rows = await b.db.select(b.db.registers).get();
+    expect({for (final row in rows) row.seq}, hasLength(rows.length));
+    expect(shelf, isNotEmpty);
+  });
+
   group('delete against edit', () {
     late String id;
     setUp(() async {

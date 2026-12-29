@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:collection/collection.dart';
 import 'package:drift/drift.dart';
 
 import 'clock.dart';
@@ -18,6 +19,9 @@ const deletedField = '_deleted';
 /// The field that says when something inside the record changed. An edit of a
 /// copy keeps the thing alive, also if a different device deleted the thing.
 const touchedField = '_touched';
+
+/// The number of records that one part of a merge holds.
+const _partSize = 500;
 
 /// The value of a field, with the time of its last change.
 typedef Stamped = ({Object? value, Stamp stamp});
@@ -230,7 +234,7 @@ class Store {
         if (edit.fields[deletedField] != true) touch.add(edit.id);
       }
       await _touchOwners(patches, touch, stamp);
-      await _merge(patches.values, const [], origin: null, local: true);
+      await _mergeAll(patches.values, const [], origin: null, local: true);
     });
   }
 
@@ -320,7 +324,13 @@ class Store {
       for (final mark in marks) {
         clock.see(mark.stamp);
       }
-      await _merge(list, marks, origin: origin, local: false, result: result);
+      await _mergeAll(
+        list,
+        marks,
+        origin: origin,
+        local: false,
+        result: result,
+      );
       await inTransaction?.call();
     });
     if (marks.isNotEmpty) await _forgetFreePages();
@@ -333,11 +343,14 @@ class Store {
     Iterable<PurgeMark> purges,
   ) async {
     final result = MergeResult();
-    final last = clock.last;
-    final seq = _seq;
+    Stamp? last;
+    var seq = 0;
     try {
+      // A write can wait before this one. Look at the clock after it.
       await db.transaction(() async {
-        await _merge(
+        last = clock.last;
+        seq = _seq;
+        await _mergeAll(
           patches,
           purges,
           origin: null,
@@ -349,8 +362,10 @@ class Store {
     } on _Undo {
       // The transaction removed all writes.
     } finally {
-      clock.reset(last);
-      _seq = seq;
+      if (last case final Stamp before) {
+        clock.reset(before);
+        _seq = seq;
+      }
     }
     return result;
   }
@@ -411,6 +426,37 @@ class Store {
       );
     }
     return states;
+  }
+
+  /// Merges in parts, so that a large file does not stop the screen.
+  ///
+  /// The caller has one transaction around all parts.
+  Future<void> _mergeAll(
+    Iterable<RecordPatch> incoming,
+    Iterable<PurgeMark> marks, {
+    required String? origin,
+    required bool local,
+    MergeResult? result,
+  }) async {
+    final patches = incoming.toList();
+    if (patches.length > _partSize) {
+      // A type comes before its items, and an item before its copies. Then the
+      // app does not write a row two times.
+      patches.sort((a, b) => a.kind.index - b.kind.index);
+    }
+    var first = true;
+    for (final part in patches.slices(_partSize).followedBy([
+      if (patches.isEmpty) const <RecordPatch>[],
+    ])) {
+      await _merge(
+        part,
+        first ? marks : const [],
+        origin: origin,
+        local: local,
+        result: result,
+      );
+      first = false;
+    }
   }
 
   Future<Set<String>> _merge(

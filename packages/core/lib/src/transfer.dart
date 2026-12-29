@@ -1,3 +1,4 @@
+import 'package:collection/collection.dart';
 import 'package:drift/drift.dart';
 
 import 'data_file.dart';
@@ -27,21 +28,25 @@ Future<MergeResult> mergeData(Store store, DataFile file) => store.merge(
 
 Future<void> _addHistory(Store store, List<HistoryRow> history) async {
   final db = store.db;
+  // The history of a file is more complete than the rows that the merge made,
+  // but a row can be there already. Parts keep the screen free.
+  for (final part in history.slices(1000)) {
+    await db.batch((batch) {
+      batch.insertAll(db.changes, [
+        for (final row in part)
+          ChangesCompanion.insert(
+            recordId: row.record,
+            kind: row.kind,
+            field: row.field,
+            oldValue: Value(row.before),
+            newValue: Value(row.after),
+            stamp: row.stamp,
+            lost: Value(row.lost),
+          ),
+      ], mode: InsertMode.insertOrReplace);
+    });
+  }
   await db.batch((batch) {
-    // The history of a file is more complete than the rows that the merge
-    // made, but a row can be there already.
-    batch.insertAll(db.changes, [
-      for (final row in history)
-        ChangesCompanion.insert(
-          recordId: row.record,
-          kind: row.kind,
-          field: row.field,
-          oldValue: Value(row.before),
-          newValue: Value(row.after),
-          stamp: row.stamp,
-          lost: Value(row.lost),
-        ),
-    ], mode: InsertMode.insertOrReplace);
     // The merge and the file can each have a row for the first save of a
     // record. The earliest one is correct.
     batch.customStatement(
