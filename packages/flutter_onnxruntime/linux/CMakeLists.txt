@@ -194,6 +194,12 @@ if(NOT USE_SYSTEM_ONNXRUNTIME)
     endif()
   endif()
 
+  # Kabinett: the archive has a link with this name, and the file has a longer name. The app needs the file itself,
+  # with the name that the plugin asks for.
+  get_filename_component(ONNXRUNTIME_REAL_LIBRARY "${ONNXRUNTIME_LIBRARY}" REALPATH)
+  set(ONNXRUNTIME_LIBRARY "${ONNXRUNTIME_DOWNLOAD_DIR}/bundle/libonnxruntime.so.1")
+  configure_file("${ONNXRUNTIME_REAL_LIBRARY}" "${ONNXRUNTIME_LIBRARY}" COPYONLY)
+
   set(ONNXRUNTIME_LIBRARIES ${ONNXRUNTIME_LIBRARY})
 
   # Add to bundled libraries
@@ -221,6 +227,9 @@ apply_standard_settings(${PLUGIN_NAME})
 # removed; any symbols that should be exported should be explicitly exported with the FLUTTER_PLUGIN_EXPORT macro.
 set_target_properties(${PLUGIN_NAME} PROPERTIES CXX_VISIBILITY_PRESET hidden)
 target_compile_definitions(${PLUGIN_NAME} PRIVATE FLUTTER_PLUGIN_IMPL)
+
+# Kabinett: find ONNX Runtime next to the plugin, and not in the build directory.
+set_target_properties(${PLUGIN_NAME} PROPERTIES BUILD_WITH_INSTALL_RPATH TRUE INSTALL_RPATH "$ORIGIN")
 
 # Enable C++17 features (required for ONNX Runtime 1.22.0+)
 target_compile_features(${PLUGIN_NAME} PRIVATE cxx_std_17)
