@@ -99,6 +99,15 @@ final texts = lookupTexts(const Locale('en'));
 
 /// Taps an element after it is on the screen.
 Future<void> tap(WidgetTester tester, Finder finder) async {
+  await settle(tester, 100);
+  // A list makes only the entries that are near the screen.
+  for (var i = 0; i < 8 && finder.evaluate().isEmpty; i++) {
+    final lists = find.byType(ListView).hitTestable();
+    if (lists.evaluate().isNotEmpty) {
+      await tester.drag(lists.last, const Offset(0, -300), warnIfMissed: false);
+    }
+    await settle(tester, 300);
+  }
   await waitFor(tester, finder);
   // The focus of a text field can scroll the page back one time.
   for (var i = 0; i < 5 && finder.hitTestable().evaluate().isEmpty; i++) {
