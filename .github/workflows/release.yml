@@ -64,6 +64,8 @@ jobs:
         if: matrix.target == 'linux'
         run: |
           tar -xzf release/Kabinett-Linux.tar.gz -C "$RUNNER_TEMP"
+          # Hide the build, so that the app can use only its own files.
+          mv app "$RUNNER_TEMP/hidden"
           code=0
           xvfb-run -a dbus-run-session -- \
             timeout 20 "$RUNNER_TEMP/Kabinett/kabinett" || code=$?
