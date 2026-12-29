@@ -1,0 +1,61 @@
+name: kabinett
+description: A collection manager for each thing that you collect.
+publish_to: none
+version: 0.1.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  bonsoir: ^7.1.6
+  camera: ^0.12.2
+  camera_desktop: ^3.1.0
+  desktop_drop: ^0.8.0
+  drift: ^2.36.0
+  file_selector: ^1.1.0
+  flutter:
+    sdk: flutter
+  flutter_local_notifications: ^23.2.0
+  flutter_localizations:
+    sdk: flutter
+  flutter_onnxruntime:
+    path: ../packages/flutter_onnxruntime
+  flutter_secure_storage: ^11.2.0
+  flutter_zxing: ^4.2.0
+  image: ^4.15.1
+  image_picker: ^1.2.4
+  intl: any
+  kabinett_core:
+    path: ../packages/core
+  material_ui: ^1.14.0
+  path: ^1.9.0
+  path_provider: ^2.1.7
+  saf_stream: ^4.1.0
+  saf_util: ^3.3.0
+  share_plus: ^13.3.1
+  sodium: ^4.1.5+4
+  timezone: any
+  url_launcher: ^6.3.3
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+  integration_test:
+    sdk: flutter
+
+flutter:
+  generate: true
+  uses-material-design: true
+  assets:
+    - assets/types/
+    - assets/maps/
+    # Apple systems read text with Vision, so they do not need the models.
+    - path: assets/ocr/
+      platforms: [android, linux, windows]
+    - assets/fonts/NotoSans-Regular.ttf
+    - assets/fonts/DroidSansFallback.ttf
+  fonts:
+    - family: Newsreader
+      fonts:
+        - asset: assets/fonts/Newsreader.ttf
