@@ -1,0 +1,15 @@
+.DS_Store
+.idea/
+.vscode/
+.claude/
+
+# Dart and Flutter
+.dart_tool/
+.flutter-plugins-dependencies
+build/
+coverage/
+
+# Signing keys
+*.jks
+*.keystore
+key.properties
