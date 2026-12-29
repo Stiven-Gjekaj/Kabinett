@@ -478,6 +478,47 @@ void main() {
   // The simulation prints the seed of a failure. Put that seed into the list
   // to keep it as a test.
   const saved = [1, 2, 3];
+  test('writes at the same time keep their own order numbers', () async {
+    final store = await openStore();
+    addTearDown(store.close);
+    final collection = await addCollection(store);
+    await Future.wait([
+      for (var i = 0; i < 30; i++)
+        if (i % 5 == 4)
+          // This write fails, and it must not move the others back.
+          store
+              .write([
+                Edit(RecordKind.thing, 'not an id', {'v:name': '$i'}),
+              ])
+              .then((_) {}, onError: (_) {})
+        else
+          addThing(store, collection, {'name': '$i'}),
+    ]);
+    final rows = await store.db
+        .customSelect('SELECT count(*) n, count(DISTINCT seq) d FROM registers')
+        .getSingle();
+    expect(rows.read<int>('d'), rows.read<int>('n'));
+    final last = await store.db
+        .customSelect('SELECT max(seq) m FROM registers')
+        .getSingle();
+    expect(last.read<int>('m'), store.lastSeq);
+  });
+
+  test('nothing takes back or erases the removal of a device', () async {
+    final store = await openStore();
+    addTearDown(store.close);
+    final id = newId();
+    await store.write([
+      Edit(RecordKind.device, id, {'name': 'Old', 'removed': true}),
+    ]);
+    await store.write([
+      Edit(RecordKind.device, id, {'removed': false}),
+    ]);
+    await store.purge([id]);
+    final row = await store.db.select(store.db.devices).getSingle();
+    expect(row.removed, isTrue);
+  });
+
   for (final seed in [
     ...saved,
     for (var i = 0; i < 12; i++) Random().nextInt(1 << 31),

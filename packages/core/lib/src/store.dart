@@ -356,10 +356,11 @@ class Store {
   }
 
   Future<void> _change(Future<void> Function() body) async {
-    final last = clock.last;
-    final seq = _seq;
-    try {
-      await db.transaction(() async {
+    await db.transaction(() async {
+      // Only one transaction runs at a time, so nothing else moves these two.
+      final last = clock.last;
+      final seq = _seq;
+      try {
         await body();
         await db.batch((batch) {
           batch.insertAll(db.meta, [
@@ -367,12 +368,12 @@ class Store {
             MetaCompanion.insert(name: 'seq', value: '$_seq'),
           ], mode: InsertMode.insertOrReplace);
         });
-      });
-    } catch (_) {
-      clock.reset(last);
-      _seq = seq;
-      rethrow;
-    }
+      } catch (_) {
+        clock.reset(last);
+        _seq = seq;
+        rethrow;
+      }
+    });
     if (!_written.isClosed) _written.add(null);
   }
 
@@ -456,12 +457,15 @@ class Store {
       orphans.addAll(await _applyPurges(late, null, local, null));
       for (final patch in patches) {
         final purge = gone[patch.id];
-        if (purge == null || local) continue;
+        if (purge == null || local || patch.kind == RecordKind.device) continue;
         if (patch.fields.values.any((field) => field.stamp > purge)) {
           await _notice(NoticeKind.erasedElsewhere, patch.id, patch.kind.name);
         }
       }
-      patches.removeWhere((patch) => gone.containsKey(patch.id));
+      patches.removeWhere(
+        (patch) =>
+            gone.containsKey(patch.id) && patch.kind != RecordKind.device,
+      );
     }
 
     final states = await _load({for (final patch in patches) patch.id});
@@ -645,6 +649,17 @@ class Store {
     for (final mark in marks) {
       final old = wanted[mark.id];
       if (old == null || mark.stamp > old) wanted[mark.id] = mark.stamp;
+    }
+    // The mark of a removed device must stay.
+    for (final row
+        in await db
+            .customSelect(
+              "SELECT id FROM records WHERE kind = 'device' "
+              'AND id IN (SELECT value FROM json_each(?))',
+              variables: [Variable(jsonEncode(wanted.keys.toList()))],
+            )
+            .get()) {
+      wanted.remove(row.read<String>('id'));
     }
     if (wanted.isEmpty) return {};
     final sent = {...wanted};
@@ -1000,7 +1015,8 @@ class Store {
           DevicesCompanion.insert(
             id: id,
             name: state.text('name') ?? '',
-            removed: state['removed'] == true,
+            // A device that the user removed cannot take this back.
+            removed: state.fields.containsKey('removed'),
           ),
           mode: InsertMode.insertOrReplace,
         );
