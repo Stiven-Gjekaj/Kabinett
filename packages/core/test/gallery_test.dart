@@ -284,7 +284,8 @@ void main() {
     ]);
     expect(refusedLink.exitCode, 1);
     expect('${refusedLink.stdout}', contains('A link is not permitted'));
-  });
+    // This test starts the command three times, and Windows is slow at that.
+  }, timeout: const Timeout(Duration(minutes: 5)));
 
   test('The links to GitHub hold the file, or say that it is too long', () {
     const links = GalleryLinks('owner/repo');
