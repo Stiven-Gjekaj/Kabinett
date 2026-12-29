@@ -15,7 +15,7 @@ coverage/
 key.properties
 
 # Pictures of a test run
-pictures/
+/pictures/
 
 # Files of a release
 release/
