@@ -1,0 +1,33 @@
+# This is a copy of flutter_onnxruntime 1.10.0 from MASIC AI, under its MIT
+# license. The parts for iOS, macOS, and the web are not here. Kabinett reads
+# text with Apple Vision on those systems, so their builds do not need the
+# engine.
+publish_to: none
+
+name: flutter_onnxruntime
+description: "A lightweight plugin that provides native wrappers for running ONNX Runtime on multiple platforms"
+version: 1.10.0
+homepage: https://github.com/masicai/flutter_onnxruntime
+repository: https://github.com/masicai/flutter_onnxruntime
+
+environment:
+  sdk: ^3.7.0
+  flutter: '>=3.3.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  path_provider: ^2.1.5
+  plugin_platform_interface: ^2.0.2
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.masicai.flutteronnxruntime
+        pluginClass: FlutterOnnxruntimePlugin
+      linux:
+        pluginClass: FlutterOnnxruntimePlugin
+      windows:
+        pluginClass: FlutterOnnxruntimePlugin
+
