@@ -755,19 +755,53 @@ class Library {
           ],
         )
         .get();
+    final byLabel = <String, List<ThingRow>>{};
+    for (final thing in things) {
+      byLabel.putIfAbsent(foldText(thing.title), () => []).add(thing);
+    }
     final edits = <Edit>[];
     for (final row in rows) {
       final entry = db.setEntries.map(row.data);
-      final identity = type.identityOf(
-        type.calculate(entryValues(type, entry)),
-      );
-      final thing = byIdentity[identity];
+      final values = type.calculate(entryValues(type, entry));
+      final thing =
+          byIdentity[type.identityOf(values)] ??
+          _withNumber(type, entry, values, byLabel[foldText(entry.label)]);
       if (thing != null) {
         edits.add(Edit(RecordKind.entry, entry.id, {'thing': thing}));
       }
     }
     await store.write(edits);
   }
+
+  /// Finds the one item with the title and the number of an entry.
+  ///
+  /// A list that a person types has no other values, so the identity is not
+  /// complete. Two items that fit give null, because the app does not guess.
+  static String? _withNumber(
+    TypeDef type,
+    EntryRow entry,
+    Map<String, Object?> values,
+    List<ThingRow>? things,
+  ) {
+    final number = _plainNumber(entry.number);
+    if (number.isEmpty || type.badge == null || things == null) return null;
+    final fits = things.where((thing) {
+      final own = jsonDecode(thing.fieldValues) as Map<String, Object?>;
+      return _plainNumber(displayText(own[type.badge])) == number &&
+          values.entries.every(
+            (value) =>
+                own[value.key] == null ||
+                foldText(displayText(own[value.key])) ==
+                    foldText(displayText(value.value)),
+          );
+    }).toList();
+    return fits.length == 1 ? fits.single.id : null;
+  }
+
+  /// The card number `007/120` and the number `7` are the same.
+  static String _plainNumber(String? text) =>
+      foldText((text ?? '').split('/').first)
+          .replaceFirst(RegExp('^0+(?=.)'), '');
 
   // -------------------------------------------------------------------------
   // Locations, loans, tags, values

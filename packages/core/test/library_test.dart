@@ -303,6 +303,57 @@ void main() {
       final progress = (await library.watchProgress().first)[set]!;
       expect((progress.owned, progress.total), (2, 2));
     });
+
+    group('without a set name finds an item', () {
+      Future<List<bool>> owned(List<ChecklistEntry> entries) async {
+        final set = await library.addSet(cards, 'Typed', entries: entries);
+        return [
+          for (final each in await library.watchEntries(set).first) each.owned,
+        ];
+      }
+
+      ChecklistEntry typed(String label, [String? number]) =>
+          ChecklistEntry(id: newId(), label: label, number: number);
+
+      setUp(
+        () => library.addThing(cards, {
+          'name': 'River Fox',
+          'set_name': 'Harbour',
+          'number': '007/120',
+        }),
+      );
+
+      test('by the title and the number', () async {
+        expect(
+          await owned([
+            typed('river fox', '7'),
+            typed('River Fox', '8'),
+            typed('River Fox'),
+            typed('Stone Heron', '7'),
+          ]),
+          [true, false, false, false],
+        );
+      });
+
+      test('only when one item fits', () async {
+        await library.addThing(cards, {
+          'name': 'River Fox',
+          'set_name': 'Lights',
+          'number': '7',
+        });
+        expect(await owned([typed('River Fox', '7')]), [false]);
+      });
+
+      test('and not when another value is different', () async {
+        final entry = ChecklistEntry(
+          id: newId(),
+          label: 'River Fox',
+          number: '7',
+          values: const {'set_name': 'Lights'},
+        );
+        expect(await owned([entry]), [false]);
+      });
+    });
   });
 
   group('a mark on a set entry', () {
