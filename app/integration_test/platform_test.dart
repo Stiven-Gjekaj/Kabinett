@@ -67,39 +67,35 @@ void main() {
     expect(await TextReader.read(drawnPhoto(1)), isEmpty);
   }, timeout: const Timeout(Duration(minutes: 3)));
 
-  testWidgets(
-    'the keyboard opens each main place',
-    (tester) async {
-      final root = await Directory.systemTemp.createTemp('kabinett-keys');
-      addTearDown(() => root.delete(recursive: true));
-      final app = await openServices(root);
-      addTearDown(app.close);
-      addTearDown(tester.view.reset);
-      tester.view.devicePixelRatio = 1;
-      tester.view.physicalSize = const Size(1280, 800);
-      await app.library.addCollection(app.builtInTypes.first, 'Shelf');
-      await showApp(tester, app);
+  testWidgets('the keyboard opens each main place', (tester) async {
+    final root = await Directory.systemTemp.createTemp('kabinett-keys');
+    addTearDown(() => root.delete(recursive: true));
+    final app = await openServices(root);
+    addTearDown(app.close);
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(1280, 800);
+    await app.library.addCollection(app.builtInTypes.first, 'Shelf');
+    await showApp(tester, app);
 
-      Future<void> press(LogicalKeyboardKey key) async {
-        final held = Platform.isMacOS
-            ? LogicalKeyboardKey.metaLeft
-            : LogicalKeyboardKey.controlLeft;
-        await tester.sendKeyDownEvent(held);
-        await tester.sendKeyEvent(key);
-        await tester.sendKeyUpEvent(held);
-        await settle(tester);
-      }
+    Future<void> press(LogicalKeyboardKey key) async {
+      final held = Platform.isMacOS
+          ? LogicalKeyboardKey.metaLeft
+          : LogicalKeyboardKey.controlLeft;
+      await tester.sendKeyDownEvent(held);
+      await tester.sendKeyEvent(key);
+      await tester.sendKeyUpEvent(held);
+      await settle(tester);
+    }
 
-      await press(LogicalKeyboardKey.keyK);
-      expect(find.byType(FindScreen), findsOneWidget);
-      await press(LogicalKeyboardKey.comma);
-      expect(find.byType(SettingsScreen), findsOneWidget);
-      await press(LogicalKeyboardKey.digit1);
-      expect(find.byType(HomeScreen), findsOneWidget);
-      await press(LogicalKeyboardKey.keyN);
-      expect(find.byType(AddScreen), findsOneWidget);
-      await tester.pumpWidget(const SizedBox());
-    },
-    skip: Platform.isAndroid || Platform.isIOS,
-  );
+    await press(LogicalKeyboardKey.keyK);
+    expect(find.byType(FindScreen), findsOneWidget);
+    await press(LogicalKeyboardKey.comma);
+    expect(find.byType(SettingsScreen), findsOneWidget);
+    await press(LogicalKeyboardKey.digit1);
+    expect(find.byType(HomeScreen), findsOneWidget);
+    await press(LogicalKeyboardKey.keyN);
+    expect(find.byType(AddScreen), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  }, skip: Platform.isAndroid || Platform.isIOS);
 }
