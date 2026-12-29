@@ -191,7 +191,7 @@ class RequestDef {
     required Set<String> slots,
   }) {
     final reader = ObjectReader(json, path);
-    final url = reader.text('url', max: 1000);
+    final url = reader.text('url', max: 2000);
     void checkSlots(String key, String text) {
       for (final match in _slot.allMatches(text)) {
         if (!slots.contains(match[1])) {
