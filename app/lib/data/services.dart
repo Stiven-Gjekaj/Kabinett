@@ -17,7 +17,7 @@ import '../platform/secrets.dart';
 import 'gallery_client.dart';
 import 'settings.dart';
 
-const appVersion = '0.1.0';
+const appVersion = '1.0.0';
 const appRepository = 'Stiven-Gjekaj/Kabinett';
 const galleryRepository = 'Stiven-Gjekaj/Kabinett-Gallery';
 

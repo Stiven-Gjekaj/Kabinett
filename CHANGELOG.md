@@ -2,7 +2,7 @@
 
 Each release of Kabinett, the newest one first.
 
-## 0.1.0 (2026-12-29)
+## 1.0.0 (2026-12-29)
 
 The first release.
 
