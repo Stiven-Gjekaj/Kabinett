@@ -38,14 +38,10 @@ IconData _kindIcon(FieldKind kind) => switch (kind) {
 
 /// Makes a key for a field from its name.
 String keyFor(String label, Iterable<String> taken) {
-  final words = foldText(label)
+  var base = foldText(label)
       .split(RegExp('[^a-z0-9]+'))
       .where((word) => word.isNotEmpty)
-      .toList();
-  var base = [
-    for (final (i, word) in words.indexed)
-      i == 0 ? word : word[0].toUpperCase() + word.substring(1),
-  ].join();
+      .join('_');
   if (base.length > 30) base = base.substring(0, 30);
   if (!isFieldKey(base)) base = 'field${base.isEmpty ? '' : '_$base'}';
   if (!isFieldKey(base)) base = 'field';
