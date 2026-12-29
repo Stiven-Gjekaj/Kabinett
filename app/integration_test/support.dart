@@ -3,12 +3,14 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart';
-import 'package:flutter_test/flutter_test.dart' hide Finder;
+import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:kabinett/data/services.dart';
+import 'package:kabinett/l10n/texts.dart';
 import 'package:kabinett/main.dart';
 import 'package:kabinett/platform/secrets.dart';
-import 'package:kabinett_core/kabinett_core.dart';
+import 'package:kabinett_core/kabinett_core.dart' hide Finder;
+import 'package:kabinett_core/kabinett_core.dart' as core show Finder;
 import 'package:material_ui/material_ui.dart';
 
 /// A transport that never uses the network.
@@ -19,7 +21,7 @@ class NoNetwork implements LookupTransport {
 }
 
 /// Finds nothing, so that a test does not show itself on the network.
-class NoFinder implements Finder {
+class NoFinder implements core.Finder {
   @override
   Stream<List<NearDevice>> get near => const Stream.empty();
   @override
@@ -80,9 +82,9 @@ Uint8List drawnPhoto(int seed, {int width = 600, int height = 840}) {
 
 /// Saves the pixels of the app. It gives no picture without a folder.
 Future<void> picture(WidgetTester tester, Directory? to, String name) async {
-  if (to == null) return;
-  final boundary =
-      screen.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+  final shown = screen.currentContext;
+  if (to == null || shown == null) return;
+  final boundary = shown.findRenderObject()! as RenderRepaintBoundary;
   final image = await boundary.toImage(
     pixelRatio: tester.view.devicePixelRatio,
   );
@@ -90,4 +92,40 @@ Future<void> picture(WidgetTester tester, Directory? to, String name) async {
   image.dispose();
   await to.create(recursive: true);
   await File('${to.path}/$name.png').writeAsBytes(bytes!.buffer.asUint8List());
+}
+
+/// The texts that the test looks for.
+final texts = lookupTexts(const Locale('en'));
+
+/// Taps an element after it is on the screen.
+Future<void> tap(WidgetTester tester, Finder finder) async {
+  await waitFor(tester, finder);
+  // The focus of a text field can scroll the page back one time.
+  for (var i = 0; i < 5 && finder.hitTestable().evaluate().isEmpty; i++) {
+    await tester.ensureVisible(finder.first);
+    await settle(tester, 300);
+  }
+  await tester.tap(finder.hitTestable().first);
+  await settle(tester, 400);
+}
+
+/// Types a text, and waits until the buttons that need it are active.
+Future<void> write(WidgetTester tester, Finder field, String text) async {
+  await waitFor(tester, field);
+  await tester.enterText(field, text);
+  await settle(tester, 200);
+}
+
+Future<void> waitFor(
+  WidgetTester tester,
+  Finder finder, {
+  Duration limit = const Duration(seconds: 20),
+}) async {
+  final end = DateTime.now().add(limit);
+  while (finder.evaluate().isEmpty) {
+    if (DateTime.now().isAfter(end)) {
+      throw TestFailure('The screen does not show $finder');
+    }
+    await tester.pump(const Duration(milliseconds: 50));
+  }
 }
