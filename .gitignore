@@ -13,3 +13,6 @@ coverage/
 *.jks
 *.keystore
 key.properties
+
+# Pictures of a test run
+pictures/
