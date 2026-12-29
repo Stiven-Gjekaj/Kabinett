@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:image/image.dart' as img;
 import 'package:kabinett_core/kabinett_core.dart';
+import 'package:path/path.dart' as p;
 import 'package:sodium/sodium_sumo.dart';
 import 'package:test/test.dart';
 
@@ -450,8 +451,15 @@ void main() {
       );
       expect(list.first.reason, BackupReason.beforeImport);
       final device = app.store.deviceId.substring(0, 8);
-      final photos = Directory('${outside.path}/$device/photos').listSync();
+      final photos = Directory('${outside.path}/Kabinett-$device/photos')
+          .listSync();
       expect(photos.single.path, endsWith('$hash.jpg'));
+    });
+
+    test('go in a folder with the name of the app', () async {
+      await make();
+      final name = p.basename(outside.listSync().single.path);
+      expect(name, startsWith('Kabinett-'));
     });
 
     test('that is not complete does not show', () async {

@@ -128,18 +128,19 @@ class BackupInfo {
 
 /// Makes, lists, and restores backups in one place.
 ///
-///     DEVICE/backups/TIME-REASON/data.json.gz
-///     DEVICE/backups/TIME-REASON/manifest.json    the last file
-///     DEVICE/photos/HASH.jpg                      all backups share these
+///     Kabinett-DEVICE/backups/TIME-REASON/data.json.gz
+///     Kabinett-DEVICE/backups/TIME-REASON/manifest.json    the last file
+///     Kabinett-DEVICE/photos/HASH.jpg                      all backups share it
 ///
 /// Two devices can use the same outside folder, so each one has its own part.
+/// The name of the app tells a person what the folder is.
 class Backups {
   Backups(this.place);
 
   final BackupPlace place;
 
   static final _folderName = RegExp(r'^\d{8}T\d{9}Z-[a-zA-Z]+$');
-  static final _deviceName = RegExp(r'^[0-9a-f]{8}$');
+  static final _deviceName = RegExp(r'^Kabinett-[0-9a-f]{8}$');
 
   /// The time without marks, for example 20261229T193000123Z.
   static String _timeName(DateTime time) => DateTime.fromMillisecondsSinceEpoch(
@@ -158,7 +159,7 @@ class Backups {
     Cancel? cancel,
   }) async {
     final made = (now ?? DateTime.now()).toUtc();
-    final device = store.deviceId.substring(0, 8);
+    final device = 'Kabinett-${store.deviceId.substring(0, 8)}';
     final copy = await snapshot(store, work);
     final (Uint8List, Set<String>, int, int) built;
     try {
