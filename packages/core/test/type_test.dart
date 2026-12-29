@@ -327,4 +327,15 @@ void main() {
       expect(changes.removed.single.label, 'Second');
     });
   });
+
+  test('A date field reads the dates of other programs', () {
+    const field = FieldDef(key: 'd', label: 'D', kind: FieldKind.date);
+    expect(field.convert('September 12, 2013'), '2013-09-12');
+    expect(field.convert('12th Sep 2013'), '2013-09-12');
+    expect(field.convert('Sept 2013'), '2013-09');
+    expect(field.convert('2020/1/5'), '2020-01-05');
+    expect(field.convert('2020-01-05 10:40:35'), '2020-01-05');
+    expect(field.convert('Smarch 2013'), isNull);
+    expect(field.convert('February 30, 2013'), isNull);
+  });
 }

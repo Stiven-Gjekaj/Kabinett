@@ -256,9 +256,30 @@ class FieldDef {
     if (direct != null) return direct;
     final match = RegExp(r'^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})')
         .firstMatch(text);
-    if (match == null) return null;
+    if (match != null) {
+      return parseDate(
+        '${match[1]}-${match[2]!.padLeft(2, '0')}-${match[3]!.padLeft(2, '0')}',
+      );
+    }
+    return _readMonthName(text);
+  }
+
+  /// Reads "September 12, 2013", "12 Sep 2013", and "Sep 2013".
+  static String? _readMonthName(String text) {
+    final match = RegExp(
+      r'^(?:(\d{1,2})(?:st|nd|rd|th)?\s+)?([a-z]{3,9})\.?'
+      r'(?:\s+(\d{1,2})(?:st|nd|rd|th)?)?,?\s+(\d{4})$',
+    ).firstMatch(text.toLowerCase());
+    if (match == null || (match[1] != null && match[3] != null)) return null;
+    const names = [
+      'january', 'february', 'march', 'april', 'may', 'june', 'july', //
+      'august', 'september', 'october', 'november', 'december',
+    ];
+    final month = names.indexWhere((name) => name.startsWith(match[2]!)) + 1;
+    if (month == 0) return null;
+    final day = match[1] ?? match[3];
     return parseDate(
-      '${match[1]}-${match[2]!.padLeft(2, '0')}-${match[3]!.padLeft(2, '0')}',
+      [match[4]!, '$month'.padLeft(2, '0'), ?day?.padLeft(2, '0')].join('-'),
     );
   }
 
