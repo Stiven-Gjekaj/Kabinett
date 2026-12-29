@@ -24,6 +24,10 @@ export 'src/report.dart';
 export 'src/sealed_file.dart';
 export 'src/stats.dart';
 export 'src/store.dart';
+export 'src/sync_channel.dart' show SyncException, SyncStop;
+export 'src/sync_link.dart'
+    show DeviceIdentity, LinkCode, LinkWindow, deviceRecordId, isLocalAddress;
+export 'src/sync_service.dart';
 export 'src/text.dart';
 export 'src/transfer.dart';
 export 'src/type_def.dart';
