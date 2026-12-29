@@ -1,21 +1,21 @@
 # Plan for Kabinett v1
 
-This plan follows [build-prompt.md](build-prompt.md). Each milestone stops for
-approval. Milestone 1 starts only after approval of this plan.
+This plan follows [build-prompt.md](build-prompt.md). The owner approved it, and
+then asked to finish all of the development without a stop at each milestone.
+[CHANGELOG.md](../CHANGELOG.md) lists the parts that were not tested.
 
 ## Structure
 
 One repository holds the app:
 
     packages/core/   pure Dart: types, validation, merge, clock, import, export
-    app/             Flutter: data, platform, and UI layers
-    types/           the built-in type files
+    app/             Flutter: data, platform, and UI layers, and the built-in types
     docs/            the design, the decisions, the sources, and the guides
 
 `packages/core` is separate, so the compiler stops a Flutter import in it. The
 gallery runs the validator from the same package.
 
-The gallery is a second repository. It starts in milestone 8.
+The gallery is a [second repository](https://github.com/Stiven-Gjekaj/Kabinett-Gallery).
 
 ## Milestones
 
@@ -38,15 +38,14 @@ uses it.
 
 ## Packages
 
-The versions, licenses, and platforms come from pub.dev on 29 December 2026.
-The current stable Flutter is 3.50.4 with Dart 3.14.4. Read the documentation
-of each package in the milestone that adds it.
+The licenses and platforms come from pub.dev on 29 December 2026. The two files
+`pubspec.lock` have the exact versions, and [.flutter-version](../.flutter-version)
+has the version of Flutter.
 
 | Package | Version | License | Reason |
 |---|---|---|---|
 | drift | 2.36.0 | MIT | Typed queries and versioned migrations on SQLite |
 | sqlite3 | 3.9.4 | MIT | SQLite on all five platforms |
-| flutter_riverpod | 3.5.0 | MIT | Connects the data to the screens |
 | uuid | 4.7.0 | MIT | Random ids, and derived ids for set entries |
 | crypto | 3.0.8 | BSD-3 | The content hash of each photo |
 | path_provider | 2.1.7 | BSD-3 | The data folder of each platform |
@@ -62,11 +61,11 @@ of each package in the milestone that adds it.
 | flutter_zxing | 4.2.0 | MIT | Reads barcodes and makes QR codes on all five platforms |
 | camera, camera_desktop | 0.12.2, 3.1.0 | BSD-3, MIT | The camera on phones and desktops |
 | pdf | 3.14.0 | Apache-2.0 | The PDF report |
-| fl_chart | 1.3.2 | MIT | Value charts |
 | share_plus | 13.3.1 | BSD-3 | Shares a type or a checklist |
+| flutter_onnxruntime | 1.10.0 | MIT | Reads the text in a photo on Android, Windows, and Linux. The repository has a copy. |
 | url_launcher | 6.3.3 | BSD-3 | Opens the submission page |
 | flutter_local_notifications | 23.2.0 | BSD-3 | Reminders for loans |
-| desktop_drop | 0.9.2 | Apache-2.0 | Drag and drop on desktop |
+| desktop_drop | 0.8.0 | Apache-2.0 | Drag and drop on desktop |
 | bonsoir | 7.1.6 | MIT | Finds devices on the network |
 | sodium | 4.1.5+4 | BSD-3, ISC | The libsodium cryptography library |
 
@@ -94,19 +93,16 @@ Do not use `mobile_scanner`. It does not support Windows or Linux.
 
 A short code that the user types needs a special protocol, and pub.dev has no
 clear package for it. Instead, both devices show the same six digits, and the
-user confirms that they match. Bluetooth uses the same idea. The sync design in
-milestone 7 gives the details for approval.
+user confirms that they match. Bluetooth uses the same idea.
+[sync.md](sync.md) gives the details.
 
-## What only you can provide
+## What only the owner can do
 
-| Item | Milestone |
+| Item | When |
 |---|---|
-| Approval to install Flutter | 0 |
-| Approval to create the app repository on GitHub and push | 2 |
-| An Android phone and an iPhone for hands-on tests, if you have them | 2 |
-| Sample exports from three collection apps, if I cannot find them | 3 |
-| The Android signing key. You make it and keep a copy. | First 0.x release |
-| Approval to create the gallery repository | 8 |
-| Approval to change your SideStore source | First 0.x release |
+| Hands-on tests with an Android phone and an iPhone | Before version 1.0 |
+| Make the Android signing key and keep a copy. See [release.md](release.md). | Before the first APK |
+| Approve the entry in the SideStore source | After the first release |
+| Approve the types that other people send to the gallery | At each request |
 
 No item costs money.
