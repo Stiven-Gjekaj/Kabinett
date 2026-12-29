@@ -70,7 +70,12 @@ void main() {
     );
 
     // Edit.
-    await tap(tester, find.text('Lamp'));
+    // A narrow screen opens a new item at once. A wide one shows the list.
+    await settle(tester, 1000);
+    if (find.byTooltip(t.addPhoto).hitTestable().evaluate().isEmpty) {
+      await tap(tester, find.text('Lamp'));
+      await waitFor(tester, find.byTooltip(t.addPhoto));
+    }
     await tap(tester, find.byTooltip(t.more).last);
     await tap(tester, find.text(t.editAll));
     await write(
@@ -135,7 +140,8 @@ void main() {
     }
     await showApp(tester, app);
     await tap(tester, find.text(t.restoreBackup));
-    await tap(tester, find.text(t.restore));
+    // The app can make a new backup when it starts. The full one is older.
+    await tap(tester, find.text(t.restore).last);
     await tap(tester, find.text(hasPath ? t.restoreIt : t.restoreBring));
     await waitFor(tester, find.text(t.restoreDone));
     await tap(tester, find.text(t.ok));
