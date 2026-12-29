@@ -42,6 +42,7 @@ void main() {
   testWidgets('each screen opens with data and without a fault', (
     tester,
   ) async {
+    final semantics = tester.ensureSemantics();
     final root = await Directory.systemTemp.createTemp('kabinett-tour');
     addTearDown(() => root.delete(recursive: true));
     final app = await openServices(root);
@@ -49,7 +50,10 @@ void main() {
     final to = _pictures.isEmpty ? null : Directory(_pictures);
     addTearDown(tester.view.reset);
 
+    // A phone keeps its own size, because its keyboard is real.
+    final isPhone = Platform.isAndroid || Platform.isIOS;
     void size(double width, double height) {
+      if (isPhone) return;
       tester.view.devicePixelRatio = 1.5;
       tester.view.physicalSize = Size(width, height) * 1.5;
     }
@@ -88,11 +92,16 @@ void main() {
       'export': () => const ExportAllScreen(),
     };
 
-    for (final (layout, width, height) in const [
+    final faults = <String>{};
+    addTearDown(tester.platformDispatcher.clearAllTestValues);
+    for (final (layout, width, height) in [
       ('phone', 400.0, 820.0),
-      ('desktop', 1280.0, 800.0),
+      ('large-text', 400.0, 820.0),
+      if (!isPhone) ('desktop', 1280.0, 800.0),
     ]) {
       size(width, height);
+      tester.platformDispatcher.textScaleFactorTestValue =
+          layout == 'large-text' ? 2 : 1;
       for (final theme in const ['light', 'dark']) {
         app.settings.theme = theme;
         await showApp(tester, app);
@@ -102,7 +111,19 @@ void main() {
               .last;
           navigator.push<void>(MaterialPageRoute(builder: (_) => value()));
           await settle(tester, 900);
-          expect(tester.takeException(), isNull, reason: '$layout $key');
+          final fault = tester.takeException();
+          if (fault != null) {
+            faults.add('$layout $key: ${'$fault'.split('\n').first}');
+          }
+          for (final (name, rule) in [
+            ('label', labeledTapTargetGuideline),
+            if (isPhone) ('size', androidTapTargetGuideline),
+          ]) {
+            final result = await rule.evaluate(tester);
+            if (!result.passed) {
+              faults.add('$layout $theme $key $name: ${result.reason}');
+            }
+          }
           await picture(tester, to, '$layout-$theme-$key');
           navigator.pop();
           await settle(tester, 400);
@@ -110,7 +131,9 @@ void main() {
       }
     }
     await tester.pumpWidget(const SizedBox());
-  }, timeout: const Timeout(Duration(minutes: 5)));
+    semantics.dispose();
+    expect(faults, isEmpty, reason: faults.join('\n'));
+  }, timeout: const Timeout(Duration(minutes: 8)));
 }
 
 typedef _Made = ({

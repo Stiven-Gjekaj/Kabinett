@@ -208,9 +208,15 @@ class _Thing extends StatelessWidget {
           onTap: () => _editField(context, type.thingField(type.title)!),
           child: Semantics(
             header: true,
-            child: Text(
-              details.row.title.isEmpty ? t.noTitle : details.row.title,
-              style: context.letters.headlineMedium,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 48),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  details.row.title.isEmpty ? t.noTitle : details.row.title,
+                  style: context.letters.headlineMedium,
+                ),
+              ),
             ),
           ),
         ),
@@ -372,7 +378,7 @@ class FactRow extends StatelessWidget {
       child: Semantics(
         button: onTap != null,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 44),
+          constraints: const BoxConstraints(minHeight: 48),
           child: Padding(
             padding: const EdgeInsets.symmetric(vertical: 8),
             child: Row(
@@ -493,24 +499,24 @@ class PhotoStrip extends StatelessWidget {
         children: [
           ClipRRect(
             borderRadius: BorderRadius.circular(4),
-            child: PhotoView(
-              photos[i].hash,
-              full: height > 200,
-              label: context.t.photoOf(n: i + 1, total: photos.length),
-            ),
+            child: PhotoView(photos[i].hash, full: height > 200),
           ),
           Material(
             color: Colors.transparent,
-            child: InkWell(
-              onTap: () => goOver<void>(
-                context,
-                PhotoScreen(
-                  hashes: [for (final photo in photos) photo.hash],
-                  start: i,
+            child: Semantics(
+              button: true,
+              label: context.t.photoOf(n: i + 1, total: photos.length),
+              child: InkWell(
+                onTap: () => goOver<void>(
+                  context,
+                  PhotoScreen(
+                    hashes: [for (final photo in photos) photo.hash],
+                    start: i,
+                  ),
                 ),
+                onLongPress: () => _menu(context, i),
+                onSecondaryTap: () => _menu(context, i),
               ),
-              onLongPress: () => _menu(context, i),
-              onSecondaryTap: () => _menu(context, i),
             ),
           ),
           Positioned(
