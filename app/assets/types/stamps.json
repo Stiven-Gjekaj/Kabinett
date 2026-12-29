@@ -1,0 +1,150 @@
+{
+  "formatVersion": 1,
+  "id": "d555a429-1354-563f-bc26-f0190b0f518c",
+  "version": 1,
+  "name": "Stamps",
+  "author": "Kabinett",
+  "icon": "mail",
+  "about": "Stamps, sheets, and covers. A different perforation or watermark is its own item.",
+  "noun": {
+    "one": "stamp",
+    "many": "stamps"
+  },
+  "thingFields": [
+    {
+      "key": "name",
+      "label": "Name",
+      "kind": "text",
+      "required": true,
+      "help": "The subject of the stamp"
+    },
+    {
+      "key": "country",
+      "label": "Country",
+      "kind": "text"
+    },
+    {
+      "key": "year",
+      "label": "Year",
+      "kind": "date"
+    },
+    {
+      "key": "denomination",
+      "label": "Denomination",
+      "kind": "text"
+    },
+    {
+      "key": "color",
+      "label": "Colour",
+      "kind": "text"
+    },
+    {
+      "key": "kind",
+      "label": "Kind",
+      "kind": "choice",
+      "options": [
+        "Single",
+        "Pair",
+        "Block",
+        "Miniature sheet",
+        "Booklet",
+        "Full sheet",
+        "First day cover",
+        "Cover",
+        "Postcard",
+        "Other"
+      ]
+    },
+    {
+      "key": "michel",
+      "label": "Michel number",
+      "kind": "text"
+    },
+    {
+      "key": "scott",
+      "label": "Scott number",
+      "kind": "text"
+    },
+    {
+      "key": "gibbons",
+      "label": "Stanley Gibbons number",
+      "kind": "text"
+    },
+    {
+      "key": "yvert",
+      "label": "Yvert number",
+      "kind": "text"
+    },
+    {
+      "key": "perforation",
+      "label": "Perforation",
+      "kind": "text"
+    },
+    {
+      "key": "watermark",
+      "label": "Watermark",
+      "kind": "text"
+    },
+    {
+      "key": "variety",
+      "label": "Variety or error",
+      "kind": "text"
+    },
+    {
+      "key": "topic",
+      "label": "Topic",
+      "kind": "text"
+    }
+  ],
+  "copyFields": [
+    {
+      "key": "state",
+      "label": "State",
+      "kind": "choice",
+      "options": [
+        "Mint, never hinged",
+        "Mint, hinged",
+        "Unused, no gum",
+        "Used",
+        "Used on piece",
+        "Cancelled to order"
+      ]
+    },
+    {
+      "key": "certificate",
+      "label": "Certificate",
+      "kind": "text"
+    }
+  ],
+  "conditions": [
+    "Superb",
+    "Very Fine",
+    "Fine",
+    "Average",
+    "Damaged"
+  ],
+  "card": {
+    "title": "name",
+    "subtitle": "country",
+    "badge": "year",
+    "shape": "square"
+  },
+  "carryOver": [
+    "country",
+    "year",
+    "kind",
+    "topic"
+  ],
+  "identity": [
+    "country",
+    "year",
+    "denomination",
+    "michel",
+    "scott",
+    "gibbons",
+    "perforation",
+    "watermark",
+    "variety"
+  ],
+  "lookup": null
+}

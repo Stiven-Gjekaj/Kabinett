@@ -1,0 +1,258 @@
+{
+  "formatVersion": 1,
+  "id": "4e97b09c-3fd4-53f2-8292-7d52d80b5705",
+  "version": 1,
+  "name": "One Piece cards",
+  "author": "Kabinett",
+  "icon": "cards",
+  "about": "Cards of the One Piece Card Game. An alternate art has the number of the normal card, so it is its own item.",
+  "noun": {
+    "one": "card",
+    "many": "cards"
+  },
+  "thingFields": [
+    {
+      "key": "name",
+      "label": "Name",
+      "kind": "text",
+      "required": true
+    },
+    {
+      "key": "set_name",
+      "label": "Set",
+      "kind": "text"
+    },
+    {
+      "key": "number",
+      "label": "Number",
+      "kind": "text",
+      "help": "For example OP01-077"
+    },
+    {
+      "key": "variant",
+      "label": "Variant",
+      "kind": "text"
+    },
+    {
+      "key": "language",
+      "label": "Language",
+      "kind": "choice",
+      "options": [
+        "English",
+        "Japanese",
+        "Simplified Chinese",
+        "Traditional Chinese",
+        "Korean",
+        "French",
+        "German",
+        "Italian",
+        "Spanish",
+        "Portuguese",
+        "Russian",
+        "Polish",
+        "Dutch",
+        "Thai",
+        "Indonesian",
+        "Other"
+      ]
+    },
+    {
+      "key": "rarity",
+      "label": "Rarity",
+      "kind": "text"
+    },
+    {
+      "key": "color",
+      "label": "Colour",
+      "kind": "text"
+    },
+    {
+      "key": "card_type",
+      "label": "Card type",
+      "kind": "text"
+    }
+  ],
+  "copyFields": [
+    {
+      "key": "grader",
+      "label": "Graded by",
+      "kind": "choice",
+      "options": [
+        "PSA",
+        "BGS",
+        "CGC",
+        "SGC",
+        "TAG",
+        "ACE",
+        "Other"
+      ]
+    },
+    {
+      "key": "grade",
+      "label": "Grade",
+      "kind": "number",
+      "min": 0,
+      "max": 100
+    },
+    {
+      "key": "cert",
+      "label": "Certificate number",
+      "kind": "text"
+    }
+  ],
+  "conditions": [
+    "Mint",
+    "Near Mint",
+    "Excellent",
+    "Good",
+    "Lightly Played",
+    "Played",
+    "Heavily Played",
+    "Damaged"
+  ],
+  "card": {
+    "title": "name",
+    "subtitle": "set_name",
+    "badge": "number",
+    "shape": "card"
+  },
+  "carryOver": [
+    "set_name",
+    "language"
+  ],
+  "identity": [
+    "number",
+    "variant",
+    "language"
+  ],
+  "lookup": {
+    "source": "OPTCG API",
+    "site": "https://optcgapi.com",
+    "credit": "Card data from OPTCG API",
+    "hosts": [
+      "optcgapi.com"
+    ],
+    "minIntervalMs": 1000,
+    "search": {
+      "url": "https://optcgapi.com/api/sets/filtered/?card_name={query}",
+      "id": "card_image_id",
+      "name": "card_name",
+      "number": "card_set_id",
+      "variant": {
+        "path": "card_image_id",
+        "after": "_",
+        "const": "Normal",
+        "replace": {
+          "p1": "Alternate art 1",
+          "p2": "Alternate art 2",
+          "p3": "Alternate art 3",
+          "p4": "Alternate art 4",
+          "p5": "Alternate art 5",
+          "p6": "Alternate art 6",
+          "p7": "Alternate art 7",
+          "p8": "Alternate art 8",
+          "p9": "Alternate art 9",
+          "r1": "Reprint 1",
+          "r2": "Reprint 2",
+          "r3": "Reprint 3",
+          "r4": "Reprint 4"
+        }
+      },
+      "image": "card_image",
+      "fields": {
+        "name": "card_name",
+        "set_name": "set_name",
+        "number": "card_set_id",
+        "variant": {
+          "path": "card_image_id",
+          "after": "_",
+          "const": "Normal",
+          "replace": {
+            "p1": "Alternate art 1",
+            "p2": "Alternate art 2",
+            "p3": "Alternate art 3",
+            "p4": "Alternate art 4",
+            "p5": "Alternate art 5",
+            "p6": "Alternate art 6",
+            "p7": "Alternate art 7",
+            "p8": "Alternate art 8",
+            "p9": "Alternate art 9",
+            "r1": "Reprint 1",
+            "r2": "Reprint 2",
+            "r3": "Reprint 3",
+            "r4": "Reprint 4"
+          }
+        },
+        "rarity": "rarity",
+        "color": "card_color",
+        "card_type": "card_type",
+        "language": {
+          "const": "English"
+        }
+      }
+    },
+    "sets": {
+      "url": "https://optcgapi.com/api/allSets/",
+      "id": "set_id",
+      "name": "set_name"
+    },
+    "setEntries": {
+      "url": "https://optcgapi.com/api/sets/{setId}/",
+      "id": "card_image_id",
+      "name": "card_name",
+      "number": "card_set_id",
+      "variant": {
+        "path": "card_image_id",
+        "after": "_",
+        "const": "Normal",
+        "replace": {
+          "p1": "Alternate art 1",
+          "p2": "Alternate art 2",
+          "p3": "Alternate art 3",
+          "p4": "Alternate art 4",
+          "p5": "Alternate art 5",
+          "p6": "Alternate art 6",
+          "p7": "Alternate art 7",
+          "p8": "Alternate art 8",
+          "p9": "Alternate art 9",
+          "r1": "Reprint 1",
+          "r2": "Reprint 2",
+          "r3": "Reprint 3",
+          "r4": "Reprint 4"
+        }
+      },
+      "image": "card_image",
+      "fields": {
+        "name": "card_name",
+        "set_name": "set_name",
+        "number": "card_set_id",
+        "variant": {
+          "path": "card_image_id",
+          "after": "_",
+          "const": "Normal",
+          "replace": {
+            "p1": "Alternate art 1",
+            "p2": "Alternate art 2",
+            "p3": "Alternate art 3",
+            "p4": "Alternate art 4",
+            "p5": "Alternate art 5",
+            "p6": "Alternate art 6",
+            "p7": "Alternate art 7",
+            "p8": "Alternate art 8",
+            "p9": "Alternate art 9",
+            "r1": "Reprint 1",
+            "r2": "Reprint 2",
+            "r3": "Reprint 3",
+            "r4": "Reprint 4"
+          }
+        },
+        "rarity": "rarity",
+        "color": "card_color",
+        "card_type": "card_type",
+        "language": {
+          "const": "English"
+        }
+      }
+    }
+  }
+}

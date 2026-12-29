@@ -1,0 +1,183 @@
+{
+  "formatVersion": 1,
+  "id": "cfe4366f-a4df-576e-bf8e-1314a3ab1b5a",
+  "version": 1,
+  "name": "Rocks and minerals",
+  "author": "Kabinett",
+  "icon": "gem",
+  "about": "Minerals, rocks, fossils, and meteorites. Each piece is different, so there is no duplicate warning.",
+  "noun": {
+    "one": "specimen",
+    "many": "specimens"
+  },
+  "thingFields": [
+    {
+      "key": "species",
+      "label": "Species",
+      "kind": "text",
+      "required": true
+    },
+    {
+      "key": "variety",
+      "label": "Variety",
+      "kind": "text"
+    },
+    {
+      "key": "kind",
+      "label": "Kind",
+      "kind": "choice",
+      "options": [
+        "Mineral",
+        "Rock",
+        "Gemstone",
+        "Fossil",
+        "Meteorite",
+        "Other"
+      ]
+    },
+    {
+      "key": "class",
+      "label": "Class",
+      "kind": "choice",
+      "options": [
+        "Native element",
+        "Sulfide",
+        "Halide",
+        "Oxide",
+        "Carbonate",
+        "Nitrate",
+        "Borate",
+        "Sulfate",
+        "Phosphate",
+        "Silicate",
+        "Organic",
+        "Igneous rock",
+        "Sedimentary rock",
+        "Metamorphic rock",
+        "Other"
+      ]
+    },
+    {
+      "key": "locality",
+      "label": "Locality",
+      "kind": "text",
+      "help": "The mine, the district, the region, and the country"
+    },
+    {
+      "key": "associated",
+      "label": "Associated minerals",
+      "kind": "text"
+    },
+    {
+      "key": "formula",
+      "label": "Formula",
+      "kind": "text"
+    },
+    {
+      "key": "hardness",
+      "label": "Mohs hardness",
+      "kind": "number",
+      "min": 1,
+      "max": 10
+    },
+    {
+      "key": "color",
+      "label": "Colour",
+      "kind": "text"
+    },
+    {
+      "key": "crystal",
+      "label": "Crystal system or habit",
+      "kind": "text"
+    },
+    {
+      "key": "fluorescence",
+      "label": "Fluorescence",
+      "kind": "text"
+    }
+  ],
+  "copyFields": [
+    {
+      "key": "number",
+      "label": "Catalogue number",
+      "kind": "text"
+    },
+    {
+      "key": "length",
+      "label": "Length",
+      "kind": "number",
+      "unit": "mm",
+      "min": 0
+    },
+    {
+      "key": "width",
+      "label": "Width",
+      "kind": "number",
+      "unit": "mm",
+      "min": 0
+    },
+    {
+      "key": "height",
+      "label": "Height",
+      "kind": "number",
+      "unit": "mm",
+      "min": 0
+    },
+    {
+      "key": "weight",
+      "label": "Weight",
+      "kind": "number",
+      "unit": "g",
+      "min": 0
+    },
+    {
+      "key": "found",
+      "label": "Found",
+      "kind": "date"
+    },
+    {
+      "key": "collector",
+      "label": "Found by",
+      "kind": "text"
+    },
+    {
+      "key": "provenance",
+      "label": "Earlier owners",
+      "kind": "long_text"
+    },
+    {
+      "key": "treatment",
+      "label": "Treatment",
+      "kind": "choice",
+      "options": [
+        "None",
+        "Polished",
+        "Cut",
+        "Heated",
+        "Dyed",
+        "Repaired",
+        "Unknown"
+      ]
+    }
+  ],
+  "conditions": [
+    "Museum",
+    "Excellent",
+    "Good",
+    "Fair",
+    "Damaged"
+  ],
+  "card": {
+    "title": "species",
+    "subtitle": "locality",
+    "badge": "variety",
+    "shape": "square"
+  },
+  "carryOver": [
+    "kind",
+    "class",
+    "locality"
+  ],
+  "identity": [],
+  "lookup": null
+}

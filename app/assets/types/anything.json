@@ -1,0 +1,74 @@
+{
+  "formatVersion": 1,
+  "id": "acdce950-115e-5c92-95ea-2c83d4b1a6fb",
+  "version": 1,
+  "name": "Anything",
+  "author": "Kabinett",
+  "icon": "shapes",
+  "about": "A plain type for each other collection. Change it, or copy it, to make your own.",
+  "noun": {
+    "one": "item",
+    "many": "items"
+  },
+  "thingFields": [
+    {
+      "key": "name",
+      "label": "Name",
+      "kind": "text",
+      "required": true
+    },
+    {
+      "key": "category",
+      "label": "Category",
+      "kind": "text"
+    },
+    {
+      "key": "maker",
+      "label": "Maker",
+      "kind": "text"
+    },
+    {
+      "key": "number",
+      "label": "Number",
+      "kind": "text"
+    },
+    {
+      "key": "year",
+      "label": "Year",
+      "kind": "date"
+    },
+    {
+      "key": "barcode",
+      "label": "Barcode",
+      "kind": "text"
+    },
+    {
+      "key": "about",
+      "label": "About",
+      "kind": "long_text"
+    }
+  ],
+  "copyFields": [],
+  "conditions": [
+    "New",
+    "Good",
+    "Fair",
+    "Poor"
+  ],
+  "card": {
+    "title": "name",
+    "subtitle": "category",
+    "badge": "number",
+    "shape": "square"
+  },
+  "carryOver": [
+    "category",
+    "maker"
+  ],
+  "identity": [
+    "name",
+    "category",
+    "number"
+  ],
+  "lookup": null
+}

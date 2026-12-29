@@ -1,0 +1,191 @@
+{
+  "formatVersion": 1,
+  "id": "37a23e2a-e244-5d97-8113-cefffde2c4d6",
+  "version": 1,
+  "name": "Comics",
+  "author": "Kabinett",
+  "icon": "message-circle",
+  "about": "Single issues, albums, and trade paperbacks. Each variant cover is its own item.",
+  "noun": {
+    "one": "comic",
+    "many": "comics"
+  },
+  "thingFields": [
+    {
+      "key": "series",
+      "label": "Series",
+      "kind": "text",
+      "required": true
+    },
+    {
+      "key": "issue",
+      "label": "Issue",
+      "kind": "text"
+    },
+    {
+      "key": "volume",
+      "label": "Volume",
+      "kind": "text"
+    },
+    {
+      "key": "variant",
+      "label": "Variant cover",
+      "kind": "text",
+      "help": "For example Cover B or 1:25"
+    },
+    {
+      "key": "publisher",
+      "label": "Publisher",
+      "kind": "text"
+    },
+    {
+      "key": "cover_date",
+      "label": "Cover date",
+      "kind": "date"
+    },
+    {
+      "key": "story",
+      "label": "Story title",
+      "kind": "text"
+    },
+    {
+      "key": "writer",
+      "label": "Writer",
+      "kind": "text"
+    },
+    {
+      "key": "artist",
+      "label": "Artist",
+      "kind": "text"
+    },
+    {
+      "key": "cover_artist",
+      "label": "Cover artist",
+      "kind": "text"
+    },
+    {
+      "key": "format",
+      "label": "Format",
+      "kind": "choice",
+      "options": [
+        "Single issue",
+        "Annual",
+        "One-shot",
+        "Trade paperback",
+        "Hardcover",
+        "Omnibus",
+        "Album",
+        "Digital",
+        "Other"
+      ]
+    },
+    {
+      "key": "key_issue",
+      "label": "Key issue",
+      "kind": "yes_no"
+    },
+    {
+      "key": "key_reason",
+      "label": "Reason",
+      "kind": "text",
+      "help": "For example a first appearance"
+    },
+    {
+      "key": "barcode",
+      "label": "Barcode",
+      "kind": "text"
+    },
+    {
+      "key": "language",
+      "label": "Language",
+      "kind": "text"
+    }
+  ],
+  "copyFields": [
+    {
+      "key": "grader",
+      "label": "Graded by",
+      "kind": "choice",
+      "options": [
+        "CGC",
+        "CBCS",
+        "PSA",
+        "EGS",
+        "Other"
+      ]
+    },
+    {
+      "key": "grade",
+      "label": "Grade",
+      "kind": "number",
+      "min": 0,
+      "max": 10
+    },
+    {
+      "key": "cert",
+      "label": "Certificate number",
+      "kind": "text"
+    },
+    {
+      "key": "label",
+      "label": "Label",
+      "kind": "choice",
+      "options": [
+        "Universal",
+        "Signature",
+        "Restored",
+        "Qualified",
+        "Other"
+      ]
+    },
+    {
+      "key": "signed_by",
+      "label": "Signed by",
+      "kind": "text"
+    },
+    {
+      "key": "page_quality",
+      "label": "Page quality",
+      "kind": "choice",
+      "options": [
+        "White",
+        "Off-white to white",
+        "Off-white",
+        "Cream to off-white",
+        "Tan",
+        "Brittle"
+      ]
+    }
+  ],
+  "conditions": [
+    "Near Mint",
+    "Very Fine",
+    "Fine",
+    "Very Good",
+    "Good",
+    "Fair",
+    "Poor"
+  ],
+  "card": {
+    "title": "series",
+    "subtitle": "story",
+    "badge": "issue",
+    "shape": "book"
+  },
+  "carryOver": [
+    "series",
+    "volume",
+    "publisher",
+    "writer",
+    "artist",
+    "format",
+    "language"
+  ],
+  "identity": [
+    "series",
+    "volume",
+    "issue",
+    "variant"
+  ],
+  "lookup": null
+}

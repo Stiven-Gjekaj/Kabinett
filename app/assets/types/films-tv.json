@@ -1,0 +1,225 @@
+{
+  "formatVersion": 1,
+  "id": "02587f58-183a-5e5d-a2ba-250b45bb6022",
+  "version": 1,
+  "name": "Films and TV",
+  "author": "Kabinett",
+  "icon": "clapperboard",
+  "about": "Films and series on disc, tape, or as a file.",
+  "noun": {
+    "one": "title",
+    "many": "titles"
+  },
+  "thingFields": [
+    {
+      "key": "title",
+      "label": "Title",
+      "kind": "text",
+      "required": true
+    },
+    {
+      "key": "kind",
+      "label": "Kind",
+      "kind": "choice",
+      "options": [
+        "Film",
+        "TV series",
+        "Documentary",
+        "Concert",
+        "Short",
+        "Other"
+      ]
+    },
+    {
+      "key": "year",
+      "label": "Released",
+      "kind": "date"
+    },
+    {
+      "key": "format",
+      "label": "Format",
+      "kind": "choice",
+      "options": [
+        "DVD",
+        "Blu-ray",
+        "4K Ultra HD",
+        "3D Blu-ray",
+        "VHS",
+        "LaserDisc",
+        "Betamax",
+        "HD DVD",
+        "UMD",
+        "Digital",
+        "Other"
+      ]
+    },
+    {
+      "key": "season",
+      "label": "Season",
+      "kind": "text"
+    },
+    {
+      "key": "edition",
+      "label": "Edition",
+      "kind": "text",
+      "help": "For example steelbook or box set"
+    },
+    {
+      "key": "region",
+      "label": "Region",
+      "kind": "choice",
+      "options": [
+        "Free",
+        "A",
+        "B",
+        "C",
+        "1",
+        "2",
+        "3",
+        "4",
+        "5",
+        "6"
+      ]
+    },
+    {
+      "key": "director",
+      "label": "Director",
+      "kind": "text"
+    },
+    {
+      "key": "studio",
+      "label": "Studio or network",
+      "kind": "text"
+    },
+    {
+      "key": "genre",
+      "label": "Genre",
+      "kind": "text"
+    },
+    {
+      "key": "runtime",
+      "label": "Length",
+      "kind": "number",
+      "unit": "min",
+      "min": 0
+    },
+    {
+      "key": "barcode",
+      "label": "Barcode",
+      "kind": "text"
+    },
+    {
+      "key": "rating",
+      "label": "My rating",
+      "kind": "rating"
+    },
+    {
+      "key": "seen",
+      "label": "Seen",
+      "kind": "yes_no"
+    }
+  ],
+  "copyFields": [
+    {
+      "key": "discs",
+      "label": "Discs",
+      "kind": "number",
+      "min": 1
+    },
+    {
+      "key": "sealed",
+      "label": "Sealed",
+      "kind": "yes_no"
+    },
+    {
+      "key": "slipcover",
+      "label": "Slipcover",
+      "kind": "yes_no"
+    }
+  ],
+  "conditions": [
+    "New",
+    "Like New",
+    "Very Good",
+    "Good",
+    "Acceptable",
+    "Poor"
+  ],
+  "card": {
+    "title": "title",
+    "subtitle": "director",
+    "badge": "format",
+    "shape": "book"
+  },
+  "carryOver": [
+    "format",
+    "region",
+    "edition"
+  ],
+  "identity": [
+    "title",
+    "year",
+    "format",
+    "season",
+    "edition"
+  ],
+  "lookup": [
+    {
+      "site": "https://www.wikidata.org",
+      "credit": "Data from Wikidata",
+      "hosts": [
+        "query.wikidata.org"
+      ],
+      "minIntervalMs": 1000,
+      "source": "Wikidata",
+      "search": {
+        "url": "https://query.wikidata.org/sparql?format=json&query=SELECT%20%3Fi%20%28SAMPLE%28%3FT%29%20AS%20%3Ft%29%20%28MIN%28YEAR%28%3Fd%29%29%20AS%20%3Fy%29%20%28GROUP_CONCAT%28DISTINCT%20STR%28%3Fe%29%3Bseparator%3D%22%2C%20%22%29%20AS%20%3Fr%29%20%28SAMPLE%28%3Fl%29%20AS%20%3Fm%29%20WHERE%20%7B%20SERVICE%20wikibase%3Amwapi%20%7B%20bd%3AserviceParam%20wikibase%3Aendpoint%20%22www.wikidata.org%22%3B%20wikibase%3Aapi%20%22Search%22%3B%20mwapi%3Asrsearch%20%22{query}%20haswbstatement%3AP31%3DQ11424%7CP31%3DQ24869%7CP31%3DQ20650540%7CP31%3DQ29168811%7CP31%3DQ202866%7CP31%3DQ506240%22%3B%20mwapi%3Asrlimit%20%2250%22%3B%20wikibase%3Alimit%2050%20.%20%3Fi%20wikibase%3AapiOutputItem%20mwapi%3Atitle.%20%7D%20%3Fi%20wikibase%3Asitelinks%20%3Fn.%20%3Fi%20rdfs%3Alabel%20%3FT.%20FILTER%28LANG%28%3FT%29%20IN%28%22en%22%2C%22mul%22%29%29%20OPTIONAL%7B%3Fi%20wdt%3AP577%20%3Fd%7D%20OPTIONAL%7B%3Fi%20wdt%3AP57%20%3Fx.%20%3Fx%20rdfs%3Alabel%20%3Fe.%20FILTER%28LANG%28%3Fe%29%20IN%28%22en%22%2C%22mul%22%29%29%7D%20OPTIONAL%7B%3Fi%20wdt%3AP2047%20%3Fl%7D%20%7D%20GROUP%20BY%20%3Fi%20%3Fn%20ORDER%20BY%20DESC%28%3Fn%29",
+        "items": "results.bindings",
+        "id": "i.value",
+        "name": "t.value",
+        "fields": {
+          "title": "t.value",
+          "year": "y.value",
+          "director": "r.value",
+          "runtime": "m.value",
+          "kind": {
+            "const": "Film"
+          }
+        }
+      }
+    },
+    {
+      "source": "TVmaze",
+      "site": "https://www.tvmaze.com",
+      "credit": "TV data from TVmaze.com, license CC BY-SA 4.0",
+      "hosts": [
+        "api.tvmaze.com",
+        "static.tvmaze.com"
+      ],
+      "minIntervalMs": 500,
+      "search": {
+        "url": "https://api.tvmaze.com/search/shows?q={query}",
+        "id": "show.id",
+        "name": "show.name",
+        "image": "show.image.medium",
+        "fields": {
+          "title": "show.name",
+          "year": "show.premiered",
+          "genre": {
+            "path": "show.genres.*"
+          },
+          "studio": {
+            "first": [
+              "show.network.name",
+              "show.webChannel.name"
+            ]
+          },
+          "runtime": "show.averageRuntime",
+          "kind": {
+            "const": "TV series"
+          }
+        }
+      }
+    }
+  ]
+}

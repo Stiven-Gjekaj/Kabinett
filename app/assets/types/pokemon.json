@@ -1,0 +1,239 @@
+{
+  "formatVersion": 1,
+  "id": "5a30393a-389e-568d-9410-eccd845c9bba",
+  "version": 1,
+  "name": "Pokémon cards",
+  "author": "Kabinett",
+  "icon": "cards",
+  "about": "Cards of the Pokémon Trading Card Game. A holo card and a normal card are two items.",
+  "noun": {
+    "one": "card",
+    "many": "cards"
+  },
+  "thingFields": [
+    {
+      "key": "name",
+      "label": "Name",
+      "kind": "text",
+      "required": true
+    },
+    {
+      "key": "set_name",
+      "label": "Set",
+      "kind": "text"
+    },
+    {
+      "key": "number",
+      "label": "Number",
+      "kind": "text"
+    },
+    {
+      "key": "variant",
+      "label": "Variant",
+      "kind": "choice",
+      "options": [
+        "Normal",
+        "Reverse holo",
+        "Holo",
+        "First edition",
+        "Stamped promo",
+        "Poké Ball pattern",
+        "Master Ball pattern",
+        "Other"
+      ]
+    },
+    {
+      "key": "language",
+      "label": "Language",
+      "kind": "choice",
+      "options": [
+        "English",
+        "Japanese",
+        "Simplified Chinese",
+        "Traditional Chinese",
+        "Korean",
+        "French",
+        "German",
+        "Italian",
+        "Spanish",
+        "Portuguese",
+        "Russian",
+        "Polish",
+        "Dutch",
+        "Thai",
+        "Indonesian",
+        "Other"
+      ]
+    },
+    {
+      "key": "rarity",
+      "label": "Rarity",
+      "kind": "text"
+    },
+    {
+      "key": "set_code",
+      "label": "Set code",
+      "kind": "text"
+    },
+    {
+      "key": "artist",
+      "label": "Artist",
+      "kind": "text"
+    }
+  ],
+  "copyFields": [
+    {
+      "key": "grader",
+      "label": "Graded by",
+      "kind": "choice",
+      "options": [
+        "PSA",
+        "BGS",
+        "CGC",
+        "SGC",
+        "TAG",
+        "ACE",
+        "Other"
+      ]
+    },
+    {
+      "key": "grade",
+      "label": "Grade",
+      "kind": "number",
+      "min": 0,
+      "max": 100
+    },
+    {
+      "key": "cert",
+      "label": "Certificate number",
+      "kind": "text"
+    }
+  ],
+  "conditions": [
+    "Mint",
+    "Near Mint",
+    "Excellent",
+    "Good",
+    "Lightly Played",
+    "Played",
+    "Heavily Played",
+    "Damaged"
+  ],
+  "card": {
+    "title": "name",
+    "subtitle": "set_name",
+    "badge": "number",
+    "shape": "card"
+  },
+  "carryOver": [
+    "set_name",
+    "set_code",
+    "language"
+  ],
+  "identity": [
+    "set_name",
+    "number",
+    "variant",
+    "language"
+  ],
+  "lookup": {
+    "source": "TCGdex",
+    "site": "https://tcgdex.dev",
+    "credit": "Card data from TCGdex",
+    "hosts": [
+      "api.tcgdex.net",
+      "assets.tcgdex.net"
+    ],
+    "minIntervalMs": 250,
+    "search": {
+      "method": "POST",
+      "url": "https://api.tcgdex.net/v2/graphql",
+      "body": {
+        "query": "{ cards(filters: {name: \"{query}\"}, pagination: {page: 1, itemsPerPage: 100}) { id localId name rarity illustrator image set { id name } variants { normal reverse holo firstEdition wPromo } } }"
+      },
+      "items": "data.cards",
+      "id": "id",
+      "name": "name",
+      "number": "localId",
+      "variant": "$flag",
+      "image": {
+        "path": "image",
+        "suffix": "/high.jpg"
+      },
+      "fields": {
+        "name": "name",
+        "set_name": "set.name",
+        "set_code": "set.id",
+        "number": "localId",
+        "variant": "$flag",
+        "rarity": {
+          "path": "rarity",
+          "replace": {
+            "None": ""
+          }
+        },
+        "artist": "illustrator",
+        "language": {
+          "const": "English"
+        }
+      },
+      "variants": {
+        "flags": {
+          "variants.normal": "Normal",
+          "variants.reverse": "Reverse holo",
+          "variants.holo": "Holo",
+          "variants.firstEdition": "First edition",
+          "variants.wPromo": "Stamped promo"
+        }
+      }
+    },
+    "sets": {
+      "url": "https://api.tcgdex.net/v2/en/sets",
+      "id": "id",
+      "name": "name",
+      "count": "cardCount.total"
+    },
+    "setEntries": {
+      "method": "POST",
+      "url": "https://api.tcgdex.net/v2/graphql",
+      "body": {
+        "query": "{ cards(filters: {id: \"{setId}-\"}, pagination: {page: {page}, itemsPerPage: 100}) { id localId name rarity illustrator image set { id name } variants { normal reverse holo firstEdition wPromo } } }"
+      },
+      "items": "data.cards",
+      "id": "id",
+      "name": "name",
+      "number": "localId",
+      "variant": "$flag",
+      "image": {
+        "path": "image",
+        "suffix": "/high.jpg"
+      },
+      "fields": {
+        "name": "name",
+        "set_name": "set.name",
+        "set_code": "set.id",
+        "number": "localId",
+        "variant": "$flag",
+        "rarity": {
+          "path": "rarity",
+          "replace": {
+            "None": ""
+          }
+        },
+        "artist": "illustrator",
+        "language": {
+          "const": "English"
+        }
+      },
+      "variants": {
+        "flags": {
+          "variants.normal": "Normal",
+          "variants.reverse": "Reverse holo",
+          "variants.holo": "Holo",
+          "variants.firstEdition": "First edition",
+          "variants.wPromo": "Stamped promo"
+        }
+      }
+    }
+  }
+}

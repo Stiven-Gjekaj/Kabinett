@@ -1,0 +1,173 @@
+{
+  "formatVersion": 1,
+  "id": "0c6ab517-5758-58b9-b6c8-3b7eca422530",
+  "version": 1,
+  "name": "Video games",
+  "author": "Kabinett",
+  "icon": "gamepad",
+  "about": "Games for consoles, handhelds, and computers. Each platform and each region is its own item.",
+  "noun": {
+    "one": "game",
+    "many": "games"
+  },
+  "thingFields": [
+    {
+      "key": "title",
+      "label": "Title",
+      "kind": "text",
+      "required": true
+    },
+    {
+      "key": "platform",
+      "label": "Platform",
+      "kind": "text"
+    },
+    {
+      "key": "region",
+      "label": "Region",
+      "kind": "choice",
+      "options": [
+        "PAL",
+        "NTSC-U",
+        "NTSC-J",
+        "NTSC-C",
+        "Region free",
+        "Other"
+      ]
+    },
+    {
+      "key": "edition",
+      "label": "Edition",
+      "kind": "text",
+      "help": "For example limited or Platinum"
+    },
+    {
+      "key": "year",
+      "label": "Released",
+      "kind": "date"
+    },
+    {
+      "key": "developer",
+      "label": "Developer",
+      "kind": "text"
+    },
+    {
+      "key": "publisher",
+      "label": "Publisher",
+      "kind": "text"
+    },
+    {
+      "key": "genre",
+      "label": "Genre",
+      "kind": "text"
+    },
+    {
+      "key": "barcode",
+      "label": "Barcode",
+      "kind": "text"
+    },
+    {
+      "key": "rating",
+      "label": "My rating",
+      "kind": "rating"
+    },
+    {
+      "key": "progress",
+      "label": "Progress",
+      "kind": "choice",
+      "options": [
+        "Not started",
+        "Playing",
+        "Finished",
+        "Completed",
+        "Stopped"
+      ]
+    }
+  ],
+  "copyFields": [
+    {
+      "key": "completeness",
+      "label": "Completeness",
+      "kind": "choice",
+      "options": [
+        "Sealed",
+        "Complete",
+        "Box, no manual",
+        "Manual, no box",
+        "Loose",
+        "Digital"
+      ]
+    },
+    {
+      "key": "grader",
+      "label": "Graded by",
+      "kind": "choice",
+      "options": [
+        "WATA",
+        "VGA",
+        "CGC",
+        "Other"
+      ]
+    },
+    {
+      "key": "grade",
+      "label": "Grade",
+      "kind": "number",
+      "min": 0,
+      "max": 100
+    },
+    {
+      "key": "tested",
+      "label": "Tested",
+      "kind": "yes_no"
+    }
+  ],
+  "conditions": [
+    "New",
+    "Like New",
+    "Very Good",
+    "Good",
+    "Acceptable",
+    "Poor",
+    "Not working"
+  ],
+  "card": {
+    "title": "title",
+    "subtitle": "platform",
+    "badge": "region",
+    "shape": "book"
+  },
+  "carryOver": [
+    "platform",
+    "region"
+  ],
+  "identity": [
+    "title",
+    "platform",
+    "region",
+    "edition"
+  ],
+  "lookup": {
+    "site": "https://www.wikidata.org",
+    "credit": "Data from Wikidata",
+    "hosts": [
+      "query.wikidata.org"
+    ],
+    "minIntervalMs": 1000,
+    "source": "Wikidata",
+    "search": {
+      "url": "https://query.wikidata.org/sparql?format=json&query=SELECT%20%3Fi%20%28SAMPLE%28%3FT%29%20AS%20%3Ft%29%20%28SAMPLE%28%3FP%29%20AS%20%3Fp%29%20%28MIN%28YEAR%28%3Fd%29%29%20AS%20%3Fy%29%20%28GROUP_CONCAT%28DISTINCT%20STR%28%3Fe%29%3Bseparator%3D%22%2C%20%22%29%20AS%20%3Fv%29%20%28GROUP_CONCAT%28DISTINCT%20STR%28%3Fg%29%3Bseparator%3D%22%2C%20%22%29%20AS%20%3Fu%29%20WHERE%20%7B%20SERVICE%20wikibase%3Amwapi%20%7B%20bd%3AserviceParam%20wikibase%3Aendpoint%20%22www.wikidata.org%22%3B%20wikibase%3Aapi%20%22Search%22%3B%20mwapi%3Asrsearch%20%22{query}%20haswbstatement%3AP31%3DQ7889%22%3B%20mwapi%3Asrlimit%20%2250%22%3B%20wikibase%3Alimit%2050%20.%20%3Fi%20wikibase%3AapiOutputItem%20mwapi%3Atitle.%20%7D%20%3Fi%20wikibase%3Asitelinks%20%3Fn.%20%3Fi%20rdfs%3Alabel%20%3FT.%20FILTER%28LANG%28%3FT%29%20IN%28%22en%22%2C%22mul%22%29%29%20OPTIONAL%7B%3Fi%20wdt%3AP400%20%3Fa.%20%3Fa%20rdfs%3Alabel%20%3FP.%20FILTER%28LANG%28%3FP%29%20IN%28%22en%22%2C%22mul%22%29%29%7D%20OPTIONAL%7B%3Fi%20wdt%3AP577%20%3Fd%7D%20OPTIONAL%7B%3Fi%20wdt%3AP178%20%3Fb.%20%3Fb%20rdfs%3Alabel%20%3Fe.%20FILTER%28LANG%28%3Fe%29%20IN%28%22en%22%2C%22mul%22%29%29%7D%20OPTIONAL%7B%3Fi%20wdt%3AP123%20%3Fc.%20%3Fc%20rdfs%3Alabel%20%3Fg.%20FILTER%28LANG%28%3Fg%29%20IN%28%22en%22%2C%22mul%22%29%29%7D%20%7D%20GROUP%20BY%20%3Fi%20%3Fa%20ORDER%20BY%20DESC%28MAX%28%3Fn%29%29%20%3Fi%20%3Fp%20LIMIT%20150",
+      "items": "results.bindings",
+      "id": "i.value",
+      "name": "t.value",
+      "variant": "p.value",
+      "fields": {
+        "title": "t.value",
+        "platform": "p.value",
+        "year": "y.value",
+        "developer": "v.value",
+        "publisher": "u.value"
+      }
+    }
+  }
+}

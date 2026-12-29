@@ -1,0 +1,177 @@
+{
+  "formatVersion": 1,
+  "id": "0057020a-5d7c-5e48-b040-b22a4c5093be",
+  "version": 1,
+  "name": "Hot Wheels cars",
+  "author": "Kabinett",
+  "icon": "car",
+  "about": "Hot Wheels and other die-cast cars. Each colour and each wheel type is its own item.",
+  "noun": {
+    "one": "car",
+    "many": "cars"
+  },
+  "thingFields": [
+    {
+      "key": "name",
+      "label": "Casting",
+      "kind": "text",
+      "required": true
+    },
+    {
+      "key": "year",
+      "label": "Year",
+      "kind": "date"
+    },
+    {
+      "key": "toy_number",
+      "label": "Toy number",
+      "kind": "text",
+      "help": "The code on the card, for example HKG27"
+    },
+    {
+      "key": "number",
+      "label": "Collector number",
+      "kind": "text",
+      "help": "For example 43/250"
+    },
+    {
+      "key": "series",
+      "label": "Series",
+      "kind": "text"
+    },
+    {
+      "key": "series_number",
+      "label": "Number in the series",
+      "kind": "text",
+      "help": "For example 3/10"
+    },
+    {
+      "key": "color",
+      "label": "Colour",
+      "kind": "text"
+    },
+    {
+      "key": "tampo",
+      "label": "Decoration",
+      "kind": "text"
+    },
+    {
+      "key": "wheels",
+      "label": "Wheel type",
+      "kind": "text",
+      "help": "For example 5SP or RR"
+    },
+    {
+      "key": "rarity",
+      "label": "Hunt",
+      "kind": "choice",
+      "options": [
+        "Mainline",
+        "Treasure Hunt",
+        "Super Treasure Hunt",
+        "Premium",
+        "Red Line Club",
+        "Convention",
+        "Other"
+      ]
+    },
+    {
+      "key": "exclusive",
+      "label": "Exclusive to",
+      "kind": "text"
+    },
+    {
+      "key": "car_maker",
+      "label": "Car maker",
+      "kind": "text"
+    },
+    {
+      "key": "base",
+      "label": "Base",
+      "kind": "text"
+    },
+    {
+      "key": "country",
+      "label": "Made in",
+      "kind": "text"
+    },
+    {
+      "key": "scale",
+      "label": "Scale",
+      "kind": "text"
+    },
+    {
+      "key": "barcode",
+      "label": "Barcode",
+      "kind": "text"
+    }
+  ],
+  "copyFields": [
+    {
+      "key": "state",
+      "label": "State",
+      "kind": "choice",
+      "options": [
+        "On card",
+        "Loose",
+        "In box"
+      ]
+    },
+    {
+      "key": "card",
+      "label": "Card condition",
+      "kind": "choice",
+      "options": [
+        "Mint",
+        "Good",
+        "Bent",
+        "Damaged",
+        "No card"
+      ]
+    },
+    {
+      "key": "card_type",
+      "label": "Card type",
+      "kind": "choice",
+      "options": [
+        "Long",
+        "Short",
+        "International",
+        "Premium",
+        "Other"
+      ]
+    },
+    {
+      "key": "protector",
+      "label": "In a protector",
+      "kind": "yes_no"
+    }
+  ],
+  "conditions": [
+    "Mint",
+    "Near Mint",
+    "Good",
+    "Played with",
+    "Damaged",
+    "Custom"
+  ],
+  "card": {
+    "title": "name",
+    "subtitle": "series",
+    "badge": "number",
+    "shape": "wide"
+  },
+  "carryOver": [
+    "year",
+    "series",
+    "rarity"
+  ],
+  "identity": [
+    "toy_number",
+    "name",
+    "year",
+    "color",
+    "wheels"
+  ],
+  "lookup": null
+}

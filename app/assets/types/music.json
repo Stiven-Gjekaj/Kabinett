@@ -1,0 +1,251 @@
+{
+  "formatVersion": 1,
+  "id": "496e3e9f-2dbf-5f53-8d3c-2294e67e94ec",
+  "version": 1,
+  "name": "Music",
+  "author": "Kabinett",
+  "icon": "disc",
+  "about": "Records, CDs, and tapes. Each pressing is its own item. The condition is the condition of the disc or tape.",
+  "noun": {
+    "one": "release",
+    "many": "releases"
+  },
+  "thingFields": [
+    {
+      "key": "title",
+      "label": "Title",
+      "kind": "text",
+      "required": true
+    },
+    {
+      "key": "artist",
+      "label": "Artist",
+      "kind": "text"
+    },
+    {
+      "key": "format",
+      "label": "Format",
+      "kind": "choice",
+      "options": [
+        "LP",
+        "2xLP",
+        "EP",
+        "12 inch",
+        "10 inch",
+        "7 inch",
+        "CD",
+        "Cassette",
+        "SACD",
+        "MiniDisc",
+        "8-track",
+        "Reel",
+        "Shellac",
+        "DVD",
+        "Blu-ray",
+        "Digital",
+        "Box set",
+        "Other"
+      ]
+    },
+    {
+      "key": "label",
+      "label": "Label",
+      "kind": "text"
+    },
+    {
+      "key": "catalog",
+      "label": "Catalogue number",
+      "kind": "text"
+    },
+    {
+      "key": "country",
+      "label": "Country",
+      "kind": "text"
+    },
+    {
+      "key": "year",
+      "label": "Released",
+      "kind": "date"
+    },
+    {
+      "key": "pressing",
+      "label": "Pressing",
+      "kind": "text",
+      "help": "For example reissue, 180 g, or first pressing"
+    },
+    {
+      "key": "color",
+      "label": "Colour",
+      "kind": "text"
+    },
+    {
+      "key": "genre",
+      "label": "Genre",
+      "kind": "text"
+    },
+    {
+      "key": "barcode",
+      "label": "Barcode",
+      "kind": "text"
+    },
+    {
+      "key": "rating",
+      "label": "My rating",
+      "kind": "rating"
+    }
+  ],
+  "copyFields": [
+    {
+      "key": "sleeve",
+      "label": "Sleeve condition",
+      "kind": "choice",
+      "options": [
+        "Mint",
+        "Near Mint",
+        "Very Good Plus",
+        "Very Good",
+        "Good Plus",
+        "Good",
+        "Fair",
+        "Poor",
+        "Generic",
+        "No sleeve"
+      ]
+    },
+    {
+      "key": "matrix",
+      "label": "Matrix or runout",
+      "kind": "text"
+    },
+    {
+      "key": "sealed",
+      "label": "Sealed",
+      "kind": "yes_no"
+    },
+    {
+      "key": "signed",
+      "label": "Signed",
+      "kind": "yes_no"
+    }
+  ],
+  "conditions": [
+    "Mint",
+    "Near Mint",
+    "Very Good Plus",
+    "Very Good",
+    "Good Plus",
+    "Good",
+    "Fair",
+    "Poor"
+  ],
+  "card": {
+    "title": "title",
+    "subtitle": "artist",
+    "badge": "format",
+    "shape": "square"
+  },
+  "carryOver": [
+    "artist",
+    "format",
+    "label"
+  ],
+  "identity": [
+    "artist",
+    "title",
+    "catalog",
+    "format",
+    "pressing",
+    "color"
+  ],
+  "lookup": {
+    "source": "MusicBrainz",
+    "site": "https://musicbrainz.org",
+    "credit": "Music data from MusicBrainz",
+    "hosts": [
+      "musicbrainz.org"
+    ],
+    "minIntervalMs": 1100,
+    "search": {
+      "url": "https://musicbrainz.org/ws/2/release?query={query}&fmt=json&limit=30",
+      "items": "releases",
+      "id": "id",
+      "name": "title",
+      "number": "label-info.0.catalog-number",
+      "variant": "media.0.format",
+      "fields": {
+        "title": "title",
+        "artist": {
+          "path": "artist-credit.*.name",
+          "join": " & "
+        },
+        "label": "label-info.0.label.name",
+        "catalog": "label-info.0.catalog-number",
+        "year": "date",
+        "barcode": "barcode",
+        "country": "country",
+        "format": {
+          "path": "media.0.format",
+          "replace": {
+            "12\" Vinyl": "LP",
+            "10\" Vinyl": "10 inch",
+            "7\" Vinyl": "7 inch",
+            "Vinyl": "LP",
+            "Digital Media": "Digital",
+            "Hybrid SACD": "SACD",
+            "*": "Other",
+            "CD": "CD",
+            "Cassette": "Cassette",
+            "SACD": "SACD",
+            "MiniDisc": "MiniDisc",
+            "DVD-Audio": "DVD",
+            "DVD": "DVD",
+            "DVD-Video": "DVD",
+            "Blu-ray": "Blu-ray",
+            "Shellac": "Shellac"
+          }
+        }
+      }
+    },
+    "barcode": {
+      "url": "https://musicbrainz.org/ws/2/release?query=barcode%3A{barcode}&fmt=json&limit=30",
+      "items": "releases",
+      "id": "id",
+      "name": "title",
+      "number": "label-info.0.catalog-number",
+      "variant": "media.0.format",
+      "fields": {
+        "title": "title",
+        "artist": {
+          "path": "artist-credit.*.name",
+          "join": " & "
+        },
+        "label": "label-info.0.label.name",
+        "catalog": "label-info.0.catalog-number",
+        "year": "date",
+        "barcode": "barcode",
+        "country": "country",
+        "format": {
+          "path": "media.0.format",
+          "replace": {
+            "12\" Vinyl": "LP",
+            "10\" Vinyl": "10 inch",
+            "7\" Vinyl": "7 inch",
+            "Vinyl": "LP",
+            "Digital Media": "Digital",
+            "Hybrid SACD": "SACD",
+            "*": "Other",
+            "CD": "CD",
+            "Cassette": "Cassette",
+            "SACD": "SACD",
+            "MiniDisc": "MiniDisc",
+            "DVD-Audio": "DVD",
+            "DVD": "DVD",
+            "DVD-Video": "DVD",
+            "Blu-ray": "Blu-ray",
+            "Shellac": "Shellac"
+          }
+        }
+      }
+    }
+  }
+}

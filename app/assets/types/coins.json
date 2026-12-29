@@ -1,0 +1,159 @@
+{
+  "formatVersion": 1,
+  "id": "75f05da4-eac6-5fbd-8222-8d5522e1bf20",
+  "version": 1,
+  "name": "Coins and banknotes",
+  "author": "Kabinett",
+  "icon": "coins",
+  "about": "Coins, banknotes, tokens, and medals. Each year and each mint mark is its own item.",
+  "noun": {
+    "one": "piece",
+    "many": "pieces"
+  },
+  "thingFields": [
+    {
+      "key": "name",
+      "label": "Name",
+      "kind": "text",
+      "required": true,
+      "help": "For example 1 Franc or Morgan dollar"
+    },
+    {
+      "key": "kind",
+      "label": "Kind",
+      "kind": "choice",
+      "options": [
+        "Coin",
+        "Banknote",
+        "Token",
+        "Medal",
+        "Bullion",
+        "Other"
+      ]
+    },
+    {
+      "key": "country",
+      "label": "Country or issuer",
+      "kind": "text"
+    },
+    {
+      "key": "denomination",
+      "label": "Denomination",
+      "kind": "text"
+    },
+    {
+      "key": "year",
+      "label": "Year",
+      "kind": "text",
+      "help": "The year on the piece"
+    },
+    {
+      "key": "mint",
+      "label": "Mint or mint mark",
+      "kind": "text"
+    },
+    {
+      "key": "variety",
+      "label": "Variety",
+      "kind": "text"
+    },
+    {
+      "key": "series",
+      "label": "Series or type",
+      "kind": "text"
+    },
+    {
+      "key": "catalog",
+      "label": "Catalogue number",
+      "kind": "text",
+      "help": "For example KM# 134 or P-52"
+    },
+    {
+      "key": "composition",
+      "label": "Metal or material",
+      "kind": "text"
+    },
+    {
+      "key": "weight",
+      "label": "Weight",
+      "kind": "number",
+      "unit": "g",
+      "min": 0
+    },
+    {
+      "key": "diameter",
+      "label": "Diameter",
+      "kind": "number",
+      "unit": "mm",
+      "min": 0
+    },
+    {
+      "key": "mintage",
+      "label": "Mintage",
+      "kind": "number",
+      "min": 0
+    }
+  ],
+  "copyFields": [
+    {
+      "key": "grader",
+      "label": "Graded by",
+      "kind": "choice",
+      "options": [
+        "PCGS",
+        "NGC",
+        "ANACS",
+        "ICG",
+        "PMG",
+        "Other"
+      ]
+    },
+    {
+      "key": "grade",
+      "label": "Grade",
+      "kind": "text",
+      "help": "For example MS-65 or VF-30"
+    },
+    {
+      "key": "cert",
+      "label": "Certificate number",
+      "kind": "text"
+    },
+    {
+      "key": "serial",
+      "label": "Serial number",
+      "kind": "text"
+    }
+  ],
+  "conditions": [
+    "Uncirculated",
+    "Extremely Fine",
+    "Very Fine",
+    "Fine",
+    "Very Good",
+    "Good",
+    "Poor",
+    "Proof"
+  ],
+  "card": {
+    "title": "name",
+    "subtitle": "country",
+    "badge": "year",
+    "shape": "square"
+  },
+  "carryOver": [
+    "kind",
+    "country",
+    "series",
+    "composition"
+  ],
+  "identity": [
+    "country",
+    "name",
+    "year",
+    "mint",
+    "variety",
+    "catalog"
+  ],
+  "lookup": null
+}

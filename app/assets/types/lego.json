@@ -1,0 +1,116 @@
+{
+  "formatVersion": 1,
+  "id": "578f676b-8f9c-5f7e-8af1-3c96bc43f1d0",
+  "version": 1,
+  "name": "LEGO sets",
+  "author": "Kabinett",
+  "icon": "blocks",
+  "about": "LEGO sets, sealed or built.",
+  "noun": {
+    "one": "set",
+    "many": "sets"
+  },
+  "thingFields": [
+    {
+      "key": "name",
+      "label": "Name",
+      "kind": "text",
+      "required": true
+    },
+    {
+      "key": "number",
+      "label": "Set number",
+      "kind": "text",
+      "help": "For example 10497"
+    },
+    {
+      "key": "theme",
+      "label": "Theme",
+      "kind": "text"
+    },
+    {
+      "key": "subtheme",
+      "label": "Subtheme",
+      "kind": "text"
+    },
+    {
+      "key": "year",
+      "label": "Year",
+      "kind": "date"
+    },
+    {
+      "key": "pieces",
+      "label": "Pieces",
+      "kind": "number",
+      "min": 0
+    },
+    {
+      "key": "minifigures",
+      "label": "Minifigures",
+      "kind": "number",
+      "min": 0
+    },
+    {
+      "key": "retired",
+      "label": "Retired",
+      "kind": "yes_no"
+    },
+    {
+      "key": "barcode",
+      "label": "Barcode",
+      "kind": "text"
+    }
+  ],
+  "copyFields": [
+    {
+      "key": "state",
+      "label": "State",
+      "kind": "choice",
+      "options": [
+        "Sealed",
+        "Open, never built",
+        "Built",
+        "In parts",
+        "Incomplete"
+      ]
+    },
+    {
+      "key": "box",
+      "label": "Has box",
+      "kind": "yes_no"
+    },
+    {
+      "key": "instructions",
+      "label": "Has instructions",
+      "kind": "yes_no"
+    },
+    {
+      "key": "missing",
+      "label": "Missing pieces",
+      "kind": "text"
+    }
+  ],
+  "conditions": [
+    "New",
+    "Like New",
+    "Good",
+    "Fair",
+    "Poor"
+  ],
+  "card": {
+    "title": "name",
+    "subtitle": "theme",
+    "badge": "number",
+    "shape": "wide"
+  },
+  "carryOver": [
+    "theme",
+    "subtheme",
+    "year"
+  ],
+  "identity": [
+    "number",
+    "name"
+  ],
+  "lookup": null
+}

@@ -1,0 +1,210 @@
+{
+  "formatVersion": 1,
+  "id": "82f4c2d6-5081-505f-a69f-42bb27433a7a",
+  "version": 1,
+  "name": "Manga",
+  "author": "Kabinett",
+  "icon": "book-open",
+  "about": "Volumes of manga, manhwa, and manhua. Each language and each edition is its own item.",
+  "noun": {
+    "one": "volume",
+    "many": "volumes"
+  },
+  "thingFields": [
+    {
+      "key": "title",
+      "label": "Title",
+      "kind": "text",
+      "required": true
+    },
+    {
+      "key": "series",
+      "label": "Series",
+      "kind": "text"
+    },
+    {
+      "key": "volume",
+      "label": "Volume",
+      "kind": "number",
+      "min": 0
+    },
+    {
+      "key": "author",
+      "label": "Author and artist",
+      "kind": "text"
+    },
+    {
+      "key": "publisher",
+      "label": "Publisher",
+      "kind": "text"
+    },
+    {
+      "key": "language",
+      "label": "Language",
+      "kind": "text"
+    },
+    {
+      "key": "edition",
+      "label": "Edition",
+      "kind": "choice",
+      "options": [
+        "Standard",
+        "Omnibus",
+        "Deluxe",
+        "Box set",
+        "Special",
+        "Digital",
+        "Other"
+      ]
+    },
+    {
+      "key": "year",
+      "label": "Published",
+      "kind": "date"
+    },
+    {
+      "key": "isbn",
+      "label": "ISBN",
+      "kind": "text"
+    },
+    {
+      "key": "demographic",
+      "label": "Audience",
+      "kind": "choice",
+      "options": [
+        "Shonen",
+        "Shojo",
+        "Seinen",
+        "Josei",
+        "Kodomo",
+        "Other"
+      ]
+    },
+    {
+      "key": "rating",
+      "label": "My rating",
+      "kind": "rating"
+    },
+    {
+      "key": "read",
+      "label": "Read",
+      "kind": "yes_no"
+    }
+  ],
+  "copyFields": [
+    {
+      "key": "printing",
+      "label": "Printing",
+      "kind": "text"
+    },
+    {
+      "key": "obi",
+      "label": "Obi strip",
+      "kind": "yes_no"
+    },
+    {
+      "key": "extras",
+      "label": "Extras",
+      "kind": "text",
+      "help": "For example a card or a poster"
+    }
+  ],
+  "conditions": [
+    "New",
+    "As New",
+    "Very Good",
+    "Good",
+    "Fair",
+    "Poor"
+  ],
+  "card": {
+    "title": "title",
+    "subtitle": "series",
+    "badge": "volume",
+    "shape": "book"
+  },
+  "carryOver": [
+    "series",
+    "author",
+    "publisher",
+    "language",
+    "edition",
+    "demographic"
+  ],
+  "identity": [
+    "isbn",
+    "series",
+    "volume",
+    "language",
+    "edition",
+    "title"
+  ],
+  "lookup": {
+    "source": "Open Library",
+    "site": "https://openlibrary.org",
+    "credit": "Book data from Open Library",
+    "hosts": [
+      "openlibrary.org",
+      "covers.openlibrary.org"
+    ],
+    "minIntervalMs": 1000,
+    "search": {
+      "url": "https://openlibrary.org/search.json?q={query}&limit=20&fields=key,title,author_name,first_publish_year,cover_i,number_of_pages_median,editions,editions.key,editions.title,editions.isbn,editions.publisher,editions.publish_date",
+      "items": "docs",
+      "id": "key",
+      "name": {
+        "first": [
+          "editions.docs.0.title",
+          "title"
+        ]
+      },
+      "image": {
+        "path": "cover_i",
+        "prefix": "https://covers.openlibrary.org/b/id/",
+        "suffix": "-M.jpg"
+      },
+      "fields": {
+        "title": {
+          "first": [
+            "editions.docs.0.title",
+            "title"
+          ]
+        },
+        "author": {
+          "path": "author_name.*",
+          "take": 4
+        },
+        "publisher": "editions.docs.0.publisher.0",
+        "year": {
+          "first": [
+            "editions.docs.0.publish_date.0",
+            "first_publish_year"
+          ]
+        },
+        "isbn": "editions.docs.0.isbn.0"
+      }
+    },
+    "barcode": {
+      "url": "https://openlibrary.org/api/books?bibkeys=ISBN:{barcode}&format=json&jscmd=data",
+      "items": "*",
+      "id": "key",
+      "name": "title",
+      "image": "cover.medium",
+      "fields": {
+        "title": "title",
+        "author": {
+          "path": "authors.*.name",
+          "take": 4
+        },
+        "publisher": "publishers.0.name",
+        "year": "publish_date",
+        "isbn": {
+          "first": [
+            "identifiers.isbn_13.0",
+            "identifiers.isbn_10.0"
+          ]
+        }
+      }
+    }
+  }
+}

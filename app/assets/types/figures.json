@@ -1,0 +1,148 @@
+{
+  "formatVersion": 1,
+  "id": "91dedd2a-64a0-57aa-9bfa-c78dbcebfa26",
+  "version": 1,
+  "name": "Figures and toys",
+  "author": "Kabinett",
+  "icon": "person",
+  "about": "Figures, statues, model kits, dolls, and toys.",
+  "noun": {
+    "one": "figure",
+    "many": "figures"
+  },
+  "thingFields": [
+    {
+      "key": "name",
+      "label": "Name",
+      "kind": "text",
+      "required": true
+    },
+    {
+      "key": "character",
+      "label": "Character",
+      "kind": "text"
+    },
+    {
+      "key": "series",
+      "label": "Series or origin",
+      "kind": "text"
+    },
+    {
+      "key": "maker",
+      "label": "Maker",
+      "kind": "text"
+    },
+    {
+      "key": "line",
+      "label": "Line",
+      "kind": "text",
+      "help": "For example figma, Nendoroid, or MAFEX"
+    },
+    {
+      "key": "number",
+      "label": "Number",
+      "kind": "text"
+    },
+    {
+      "key": "kind",
+      "label": "Kind",
+      "kind": "choice",
+      "options": [
+        "Scale figure",
+        "Action figure",
+        "Prize figure",
+        "Statue",
+        "Model kit",
+        "Plush",
+        "Doll",
+        "Toy",
+        "Other"
+      ]
+    },
+    {
+      "key": "scale",
+      "label": "Scale",
+      "kind": "text",
+      "help": "For example 1/7"
+    },
+    {
+      "key": "height",
+      "label": "Height",
+      "kind": "number",
+      "unit": "cm",
+      "min": 0
+    },
+    {
+      "key": "version",
+      "label": "Version",
+      "kind": "text"
+    },
+    {
+      "key": "sculptor",
+      "label": "Sculptor",
+      "kind": "text"
+    },
+    {
+      "key": "year",
+      "label": "Released",
+      "kind": "date"
+    },
+    {
+      "key": "barcode",
+      "label": "Barcode",
+      "kind": "text"
+    }
+  ],
+  "copyFields": [
+    {
+      "key": "state",
+      "label": "State",
+      "kind": "choice",
+      "options": [
+        "Sealed",
+        "Open, displayed",
+        "Open, in box",
+        "Loose"
+      ]
+    },
+    {
+      "key": "box",
+      "label": "Has box",
+      "kind": "yes_no"
+    },
+    {
+      "key": "accessories",
+      "label": "All parts present",
+      "kind": "yes_no"
+    }
+  ],
+  "conditions": [
+    "New",
+    "Like New",
+    "Good",
+    "Fair",
+    "Damaged"
+  ],
+  "card": {
+    "title": "name",
+    "subtitle": "series",
+    "badge": "scale",
+    "shape": "book"
+  },
+  "carryOver": [
+    "series",
+    "maker",
+    "line",
+    "kind",
+    "scale"
+  ],
+  "identity": [
+    "name",
+    "maker",
+    "line",
+    "number",
+    "scale",
+    "version"
+  ],
+  "lookup": null
+}

@@ -1,0 +1,153 @@
+{
+  "formatVersion": 1,
+  "id": "7b166644-328c-55fd-a3f3-284ab9115810",
+  "version": 1,
+  "name": "Board games",
+  "author": "Kabinett",
+  "icon": "dices",
+  "about": "Board games, card games, and expansions.",
+  "noun": {
+    "one": "game",
+    "many": "games"
+  },
+  "thingFields": [
+    {
+      "key": "title",
+      "label": "Title",
+      "kind": "text",
+      "required": true
+    },
+    {
+      "key": "kind",
+      "label": "Kind",
+      "kind": "choice",
+      "options": [
+        "Base game",
+        "Expansion",
+        "Accessory",
+        "Other"
+      ]
+    },
+    {
+      "key": "year",
+      "label": "Published",
+      "kind": "date"
+    },
+    {
+      "key": "designer",
+      "label": "Designer",
+      "kind": "text"
+    },
+    {
+      "key": "publisher",
+      "label": "Publisher",
+      "kind": "text"
+    },
+    {
+      "key": "language",
+      "label": "Language",
+      "kind": "text"
+    },
+    {
+      "key": "edition",
+      "label": "Edition",
+      "kind": "text"
+    },
+    {
+      "key": "min_players",
+      "label": "Players from",
+      "kind": "number",
+      "min": 1
+    },
+    {
+      "key": "max_players",
+      "label": "Players to",
+      "kind": "number",
+      "min": 1
+    },
+    {
+      "key": "playtime",
+      "label": "Playing time",
+      "kind": "number",
+      "unit": "min",
+      "min": 0
+    },
+    {
+      "key": "min_age",
+      "label": "Age from",
+      "kind": "number",
+      "min": 0
+    },
+    {
+      "key": "weight",
+      "label": "Difficulty",
+      "kind": "number",
+      "min": 1,
+      "max": 5
+    },
+    {
+      "key": "barcode",
+      "label": "Barcode",
+      "kind": "text"
+    },
+    {
+      "key": "rating",
+      "label": "My rating",
+      "kind": "rating"
+    },
+    {
+      "key": "plays",
+      "label": "Times played",
+      "kind": "number",
+      "min": 0
+    }
+  ],
+  "copyFields": [
+    {
+      "key": "complete",
+      "label": "Complete",
+      "kind": "yes_no"
+    },
+    {
+      "key": "missing",
+      "label": "Missing parts",
+      "kind": "text"
+    },
+    {
+      "key": "sleeved",
+      "label": "Cards in sleeves",
+      "kind": "yes_no"
+    },
+    {
+      "key": "promos",
+      "label": "Promos",
+      "kind": "text"
+    }
+  ],
+  "conditions": [
+    "New",
+    "Like New",
+    "Very Good",
+    "Good",
+    "Acceptable",
+    "Damaged"
+  ],
+  "card": {
+    "title": "title",
+    "subtitle": "publisher",
+    "badge": "year",
+    "shape": "square"
+  },
+  "carryOver": [
+    "publisher",
+    "language",
+    "designer"
+  ],
+  "identity": [
+    "title",
+    "year",
+    "edition",
+    "language"
+  ],
+  "lookup": null
+}

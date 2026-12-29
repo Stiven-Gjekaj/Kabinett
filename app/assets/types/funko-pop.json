@@ -1,0 +1,174 @@
+{
+  "formatVersion": 1,
+  "id": "c0f14f00-bd69-50ab-aac6-19f0f415a0d1",
+  "version": 1,
+  "name": "Funko Pop figures",
+  "author": "Kabinett",
+  "icon": "smile",
+  "about": "Funko Pop vinyl figures. A chase and an exclusive are their own items.",
+  "noun": {
+    "one": "figure",
+    "many": "figures"
+  },
+  "thingFields": [
+    {
+      "key": "name",
+      "label": "Name",
+      "kind": "text",
+      "required": true
+    },
+    {
+      "key": "number",
+      "label": "Number",
+      "kind": "text"
+    },
+    {
+      "key": "series",
+      "label": "Series or origin",
+      "kind": "text"
+    },
+    {
+      "key": "line",
+      "label": "Line",
+      "kind": "choice",
+      "options": [
+        "Animation",
+        "Movies",
+        "Television",
+        "Games",
+        "Marvel",
+        "Star Wars",
+        "Heroes",
+        "Disney",
+        "Harry Potter",
+        "Rocks",
+        "Sports",
+        "Ad Icons",
+        "Rides",
+        "Deluxe",
+        "Moments",
+        "Other"
+      ]
+    },
+    {
+      "key": "variant",
+      "label": "Variant",
+      "kind": "choice",
+      "options": [
+        "Standard",
+        "Chase",
+        "Glow in the dark",
+        "Flocked",
+        "Metallic",
+        "Diamond",
+        "Chrome",
+        "Translucent",
+        "Black light",
+        "Art series",
+        "Other"
+      ]
+    },
+    {
+      "key": "exclusive",
+      "label": "Exclusive to",
+      "kind": "text",
+      "help": "The shop or the event on the sticker"
+    },
+    {
+      "key": "size",
+      "label": "Size",
+      "kind": "choice",
+      "options": [
+        "Standard",
+        "Super 6 inch",
+        "Jumbo 10 inch",
+        "Mega 18 inch",
+        "Pocket",
+        "Other"
+      ]
+    },
+    {
+      "key": "year",
+      "label": "Released",
+      "kind": "date"
+    },
+    {
+      "key": "vaulted",
+      "label": "Vaulted",
+      "kind": "yes_no"
+    },
+    {
+      "key": "limited",
+      "label": "Edition size",
+      "kind": "number",
+      "min": 1
+    },
+    {
+      "key": "barcode",
+      "label": "Barcode",
+      "kind": "text"
+    }
+  ],
+  "copyFields": [
+    {
+      "key": "state",
+      "label": "State",
+      "kind": "choice",
+      "options": [
+        "In box",
+        "Out of box, with box",
+        "No box"
+      ]
+    },
+    {
+      "key": "box_condition",
+      "label": "Box condition",
+      "kind": "choice",
+      "options": [
+        "Mint",
+        "Near Mint",
+        "Good",
+        "Damaged"
+      ]
+    },
+    {
+      "key": "sticker",
+      "label": "Sticker present",
+      "kind": "yes_no"
+    },
+    {
+      "key": "protector",
+      "label": "In a protector",
+      "kind": "yes_no"
+    },
+    {
+      "key": "signed",
+      "label": "Signed",
+      "kind": "yes_no"
+    }
+  ],
+  "conditions": [
+    "Mint",
+    "Near Mint",
+    "Good",
+    "Damaged"
+  ],
+  "card": {
+    "title": "name",
+    "subtitle": "series",
+    "badge": "number",
+    "shape": "book"
+  },
+  "carryOver": [
+    "series",
+    "line"
+  ],
+  "identity": [
+    "line",
+    "number",
+    "name",
+    "variant",
+    "exclusive"
+  ],
+  "lookup": null
+}
