@@ -10,6 +10,7 @@ export 'src/data_file.dart' show DataFile;
 export 'src/database.dart';
 export 'src/expression.dart' show Expression, ExpressionException;
 export 'src/field.dart';
+export 'src/gallery.dart';
 export 'src/ids.dart';
 export 'src/job.dart';
 export 'src/library.dart';
