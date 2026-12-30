@@ -2,6 +2,7 @@
   "repository": "Stiven-Gjekaj/Kabinett",
   "asset": "Kabinett.ipa",
   "changelog": "CHANGELOG.md",
+  "buildIsVersion": false,
   "app": {
     "name": "Kabinett",
     "bundleIdentifier": "io.github.stivengjekaj.kabinett",
