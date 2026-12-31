@@ -49,7 +49,7 @@ by hand and select the tag.
 
 If the validator of the types changed, also write the new commit in
 `.kabinett-commit` of the
-[gallery](https://github.com/Stiven-Gjekaj/Kabinett-Gallery).
+[gallery](https://github.com/ZeroWarnings/Kabinett-Gallery).
 
 ## SideStore
 

@@ -15,7 +15,7 @@ One repository holds the app:
 `packages/core` is separate, so the compiler stops a Flutter import in it. The
 gallery runs the validator from the same package.
 
-The gallery is a [second repository](https://github.com/Stiven-Gjekaj/Kabinett-Gallery).
+The gallery is a [second repository](https://github.com/ZeroWarnings/Kabinett-Gallery).
 
 ## Milestones
 

@@ -1,5 +1,5 @@
 {
-  "repository": "Stiven-Gjekaj/Kabinett",
+  "repository": "ZeroWarnings/Kabinett",
   "asset": "Kabinett.ipa",
   "changelog": "CHANGELOG.md",
   "buildIsVersion": false,
@@ -9,7 +9,7 @@
     "developerName": "Stiven",
     "subtitle": "One app for each thing that you collect.",
     "localizedDescription": "Kabinett manages your collections: trading cards, books, comics, music, games, coins, stamps, figures, and something with no database.\n\nIt has 20 types of collections, and you can make your own type without code. Search \"Do I have this?\" in a shop, scan a barcode, see which items of a set you miss, and keep a wishlist, loans, and values.\n\nThere is no account and no server. Your devices sync on your own Wi-Fi. The app makes backups in a folder that you select, and it exports everything to an open format.",
-    "iconURL": "https://raw.githubusercontent.com/Stiven-Gjekaj/Kabinett/main/assets/icon.png",
+    "iconURL": "https://raw.githubusercontent.com/ZeroWarnings/Kabinett/main/assets/icon.png",
     "tintColor": "#B8391F",
     "category": "utilities",
     "minOSVersion": "15.0",

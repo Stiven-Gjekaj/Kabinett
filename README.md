@@ -14,12 +14,12 @@ _Cards, coins, books, or something with no database. Your collection stays on yo
 </p>
 
 <p align="center">
-  <a href="https://github.com/Stiven-Gjekaj/Kabinett/releases/latest"><img src="https://img.shields.io/github/v/release/Stiven-Gjekaj/Kabinett?style=for-the-badge&color=B8391F&labelColor=1F2A24&label=Download" alt="Download the newest release"/></a>
+  <a href="https://github.com/ZeroWarnings/Kabinett/releases/latest"><img src="https://img.shields.io/github/v/release/ZeroWarnings/Kabinett?style=for-the-badge&color=B8391F&labelColor=1F2A24&label=Download" alt="Download the newest release"/></a>
   <a href="https://ko-fi.com/stivengjekaj"><img src="https://img.shields.io/badge/Ko--fi-Support_this_project-1F2A24?style=for-the-badge&logo=ko-fi&logoColor=white" alt="Support this project on Ko-fi"/></a>
 </p>
 
 <p align="center">
-  <a href="https://github.com/Stiven-Gjekaj/Kabinett/actions/workflows/ci.yml"><img src="https://github.com/Stiven-Gjekaj/Kabinett/actions/workflows/ci.yml/badge.svg" alt="CI"/></a>
+  <a href="https://github.com/ZeroWarnings/Kabinett/actions/workflows/ci.yml"><img src="https://github.com/ZeroWarnings/Kabinett/actions/workflows/ci.yml/badge.svg" alt="CI"/></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-1F2A24?style=flat-square" alt="GPL-3.0 License"/></a>
 </p>
 
@@ -75,7 +75,7 @@ the internet.
 - Import from CSV files, with ready settings for Dragon Shield, Moxfield,
   ManaBox, Deckbox, Discogs, Goodreads, and BoardGameGeek
 - Export to an open format, CSV, a web page, or a PDF for your insurance
-- A [gallery](https://github.com/Stiven-Gjekaj/Kabinett-Gallery) of types and
+- A [gallery](https://github.com/ZeroWarnings/Kabinett-Gallery) of types and
   checklists from other people
 - An optional AI helper that fills in fields from a photo, with your own key or
   a free model on your computer. It never gives a price
@@ -83,7 +83,7 @@ the internet.
 ## Install
 
 Get the file from the
-[newest release](https://github.com/Stiven-Gjekaj/Kabinett/releases/latest).
+[newest release](https://github.com/ZeroWarnings/Kabinett/releases/latest).
 The [install guide](docs/install.md) has the steps for each platform, and it
 explains the warnings.
 
@@ -112,7 +112,7 @@ This is the first version. Make a backup, and tell us what does not work.
 You need Flutter in the version of [.flutter-version](.flutter-version).
 
 ```bash
-git clone https://github.com/Stiven-Gjekaj/Kabinett.git
+git clone https://github.com/ZeroWarnings/Kabinett.git
 ```
 
 ```bash

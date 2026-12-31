@@ -1,7 +1,7 @@
 # Install Kabinett
 
 Get the file for your device from the
-[newest release](https://github.com/Stiven-Gjekaj/Kabinett/releases/latest).
+[newest release](https://github.com/ZeroWarnings/Kabinett/releases/latest).
 Kabinett is not in a store.
 
 | Device | File |
@@ -26,7 +26,7 @@ To get updates, install [Obtainium](https://obtainium.imranr.dev) and add this
 address:
 
 ```
-https://github.com/Stiven-Gjekaj/Kabinett
+https://github.com/ZeroWarnings/Kabinett
 ```
 
 Google starts to examine who makes an app, also outside its store. Google says
