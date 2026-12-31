@@ -18,8 +18,8 @@ import 'gallery_client.dart';
 import 'settings.dart';
 
 const appVersion = '1.0.0';
-const appRepository = 'Stiven-Gjekaj/Kabinett';
-const galleryRepository = 'Stiven-Gjekaj/Kabinett-Gallery';
+const appRepository = 'ZeroWarnings/Kabinett';
+const galleryRepository = 'ZeroWarnings/Kabinett-Gallery';
 
 /// How the last automatic backup went.
 enum BackupState { unknown, good, noFolder, folderGone, failed }

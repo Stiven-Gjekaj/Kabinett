@@ -510,7 +510,7 @@ String _oneLine(String text) {
 class GalleryLinks {
   const GalleryLinks(this.repository);
 
-  /// For example `Stiven-Gjekaj/Kabinett-Gallery`.
+  /// For example `ZeroWarnings/Kabinett-Gallery`.
   final String repository;
 
   /// GitHub refuses an address that is longer than this.
