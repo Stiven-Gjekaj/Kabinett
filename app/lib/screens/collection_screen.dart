@@ -121,7 +121,7 @@ class _CollectionState extends State<_Collection> {
         Choice(_delete, t.deleteCollection, icon: Icons.delete_outline),
       ],
     );
-    await action?.call();
+    if (action != null && mounted) await tryTo(context, action);
   }
 
   Future<void> _rename() async {
@@ -150,9 +150,10 @@ class _CollectionState extends State<_Collection> {
       yes: t.delete,
     );
     if (!yes || !mounted) return;
-    final navigator = Navigator.of(context);
-    await store.write([Edit.delete(RecordKind.collection, _id)]);
-    if (navigator.canPop()) navigator.pop();
+    await leaveAnd(
+      context,
+      (_) => store.write([Edit.delete(RecordKind.collection, _id)]),
+    );
   }
 
   Future<void> _views() async {
@@ -283,7 +284,7 @@ class _CollectionState extends State<_Collection> {
       );
     }
     return AppBar(
-      title: Text(widget.collection.name),
+      title: BarTitle(widget.collection.name),
       actions: [
         if (!_sets) ...[
           IconButton(
@@ -337,17 +338,19 @@ class _CollectionState extends State<_Collection> {
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
                 child: Align(
                   alignment: Alignment.centerLeft,
-                  child: SegmentedButton<bool>(
-                    showSelectedIcon: false,
-                    segments: [
-                      ButtonSegment(value: false, label: Text(t.items)),
-                      ButtonSegment(value: true, label: Text(t.sets)),
-                    ],
-                    selected: {_sets},
-                    onSelectionChanged: (now) => setState(() {
-                      _sets = now.single;
-                      _selected.clear();
-                    }),
+                  child: Sideways(
+                    child: SegmentedButton<bool>(
+                      showSelectedIcon: false,
+                      segments: [
+                        ButtonSegment(value: false, label: Text(t.items)),
+                        ButtonSegment(value: true, label: Text(t.sets)),
+                      ],
+                      selected: {_sets},
+                      onSelectionChanged: (now) => setState(() {
+                        _sets = now.single;
+                        _selected.clear();
+                      }),
+                    ),
                   ),
                 ),
               ),

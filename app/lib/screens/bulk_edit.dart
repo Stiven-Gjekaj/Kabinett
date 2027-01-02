@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:drift/drift.dart' show Variable;
 import 'package:kabinett_core/kabinett_core.dart';
 import 'package:material_ui/material_ui.dart';
@@ -31,7 +33,10 @@ Future<bool> editMany(
       Choice(work.delete, t.delete, icon: Icons.delete_outline),
     ],
   );
-  return await action?.call() ?? false;
+  if (action == null || !context.mounted) return false;
+  var done = false;
+  await tryTo(context, () async => done = await action());
+  return done;
 }
 
 class _Bulk {
@@ -63,20 +68,65 @@ class _Bulk {
       field,
       collectionId: collectionId,
       onCopy: onCopy,
+      mayBeEmpty: !field.required && (onCopy || field.key != type.title),
     );
     if (result == null) return false;
-    await _library.store.write(
-      onCopy
-          ? [
-              for (final copy in await _copies())
-                Edit(RecordKind.copy, copy, {'v:${field.key}': result.$1}),
-            ]
-          : [
-              for (final id in ids)
-                Edit(RecordKind.thing, id, {'v:${field.key}': result.$1}),
-            ],
-    );
-    return _changed();
+    return _write(field.label, 'v:${field.key}', result.$1, onCopy: onCopy);
+  }
+
+  /// Writes one value to all items. It asks before it makes them empty, and it
+  /// gives a way back.
+  Future<bool> _write(
+    String label,
+    String field,
+    Object? value, {
+    bool onCopy = true,
+  }) async {
+    if (!context.mounted) return false;
+    final t = context.t;
+    final store = _library.store;
+    if (value == null) {
+      final yes = await confirm(
+        context,
+        title: t.emptyMany(field: label, n: ids.length),
+        yes: t.makeEmpty,
+      );
+      if (!yes || !context.mounted) return false;
+    }
+    final kind = onCopy ? RecordKind.copy : RecordKind.thing;
+    final records = onCopy ? await _copies() : ids.toList();
+    final before = await _valuesOf(records, field);
+    await store.write([
+      for (final id in records) Edit(kind, id, {field: value}),
+    ]);
+    if (context.mounted) {
+      tell(
+        context,
+        t.changedMany(n: ids.length),
+        action: t.undo,
+        onAction: () => store.write([
+          for (final id in records) Edit(kind, id, {field: before[id]}),
+        ]),
+      );
+    }
+    return true;
+  }
+
+  Future<Map<String, Object?>> _valuesOf(
+    List<String> records,
+    String field,
+  ) async {
+    final rows = await _library.db
+        .customSelect(
+          'SELECT record_id, value FROM registers WHERE field = ? '
+          'AND record_id IN (SELECT value FROM json_each(?))',
+          variables: [Variable(field), Variable(jsonEncode(records))],
+        )
+        .get();
+    return {
+      for (final row in rows)
+        row.read<String>('record_id'): jsonDecode(row.read<String>('value')),
+    };
   }
 
   bool _changed() {
@@ -127,21 +177,15 @@ class _Bulk {
   Future<bool> location() async {
     final picked = await askLocation(context);
     if (picked == null) return false;
-    await _library.store.write([
-      for (final copy in await _copies())
-        Edit(RecordKind.copy, copy, {'location': picked.$1}),
-    ]);
-    return _changed();
+    if (!context.mounted) return false;
+    return _write(context.t.location, 'location', picked.$1);
   }
 
   Future<bool> condition() async {
     final picked = await askCondition(context, type, null);
     if (picked == null) return false;
-    await _library.store.write([
-      for (final copy in await _copies())
-        Edit(RecordKind.copy, copy, {'condition': picked.$1}),
-    ]);
-    return _changed();
+    if (!context.mounted) return false;
+    return _write(context.t.condition, 'condition', picked.$1);
   }
 
   Future<bool> export() async {

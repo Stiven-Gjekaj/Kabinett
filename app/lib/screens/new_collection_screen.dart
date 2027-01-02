@@ -32,7 +32,7 @@ class _NewCollectionScreenState extends State<NewCollectionScreen> {
   Widget build(BuildContext context) {
     final t = context.t;
     return Scaffold(
-      appBar: AppBar(title: Text(t.whatCollect)),
+      appBar: AppBar(title: BarTitle(t.whatCollect)),
       body: Live(
         stream: context.library.watchTypes,
         builder: (context, installed) {

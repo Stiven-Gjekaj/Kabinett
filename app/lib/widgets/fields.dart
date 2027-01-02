@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/queries.dart';
 import '../theme.dart';
 import 'ask.dart';
+import 'parts.dart';
 import 'scope.dart';
 
 /// Tells the form the new value, or why the text is not a value.
@@ -64,15 +65,17 @@ class FieldEditor extends StatelessWidget {
         label: _label,
         help: isGuess ? context.t.guess : field.help,
         problem: problem,
-        child: SegmentedButton<bool?>(
-          emptySelectionAllowed: true,
-          showSelectedIcon: false,
-          segments: [
-            ButtonSegment(value: true, label: Text(context.t.yes)),
-            ButtonSegment(value: false, label: Text(context.t.no)),
-          ],
-          selected: {if (value is bool) value as bool},
-          onSelectionChanged: (now) => onChanged(now.firstOrNull, null),
+        child: Sideways(
+          child: SegmentedButton<bool?>(
+            emptySelectionAllowed: true,
+            showSelectedIcon: false,
+            segments: [
+              ButtonSegment(value: true, label: Text(context.t.yes)),
+              ButtonSegment(value: false, label: Text(context.t.no)),
+            ],
+            selected: {if (value is bool) value as bool},
+            onSelectionChanged: (now) => onChanged(now.firstOrNull, null),
+          ),
         ),
       ),
       FieldKind.rating => _Group(
@@ -632,23 +635,33 @@ Future<String?> askCurrency(BuildContext context, String now) async {
 String money(Money money) => '${moneyText(money)} ${money.currency}';
 
 /// Asks for the value of one field. A record with null means an empty field.
+///
+/// Without [mayBeEmpty] the user can save only a value.
 Future<(Object?,)?> askField(
   BuildContext context,
   FieldDef field, {
   Object? value,
   String? collectionId,
   bool onCopy = false,
+  bool mayBeEmpty = true,
 }) => showDialog<(Object?,)>(
   context: context,
-  builder: (_) => _FieldDialog(field, value, collectionId, onCopy),
+  builder: (_) => _FieldDialog(field, value, collectionId, onCopy, mayBeEmpty),
 );
 
 class _FieldDialog extends StatefulWidget {
-  const _FieldDialog(this.field, this.value, this.collectionId, this.onCopy);
+  const _FieldDialog(
+    this.field,
+    this.value,
+    this.collectionId,
+    this.onCopy,
+    this.mayBeEmpty,
+  );
   final FieldDef field;
   final Object? value;
   final String? collectionId;
   final bool onCopy;
+  final bool mayBeEmpty;
 
   @override
   State<_FieldDialog> createState() => _FieldDialogState();
@@ -658,42 +671,50 @@ class _FieldDialogState extends State<_FieldDialog> {
   late Object? _value = widget.value;
   String? _problem;
 
+  bool get _canSave =>
+      _problem == null &&
+      (widget.mayBeEmpty || displayText(_value).trim().isNotEmpty);
+
   void _save() {
-    if (_problem == null) Navigator.pop(context, (_value,));
+    if (_canSave) Navigator.pop(context, (_value,));
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.field.label),
-    content: SizedBox(
-      width: 440,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.only(top: 8),
-        child: FieldEditor(
-          field: widget.field,
-          value: _value,
-          problem: _problem,
-          autofocus: true,
-          collectionId: widget.collectionId,
-          onCopy: widget.onCopy,
-          onSubmitted: _save,
-          onChanged: (value, problem) => setState(() {
-            _value = value;
-            _problem = problem;
-          }),
+  Widget build(BuildContext context) => KeepsText(
+    changed:
+        _problem != null || displayText(_value) != displayText(widget.value),
+    child: AlertDialog(
+      title: Text(widget.field.label),
+      content: SizedBox(
+        width: 440,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.only(top: 8),
+          child: FieldEditor(
+            field: widget.field,
+            value: _value,
+            problem: _problem,
+            autofocus: true,
+            collectionId: widget.collectionId,
+            onCopy: widget.onCopy,
+            onSubmitted: _save,
+            onChanged: (value, problem) => setState(() {
+              _value = value;
+              _problem = problem;
+            }),
+          ),
         ),
       ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(context.t.cancel),
+        ),
+        FilledButton(
+          onPressed: _canSave ? _save : null,
+          child: Text(context.t.save),
+        ),
+      ],
     ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: Text(context.t.cancel),
-      ),
-      FilledButton(
-        onPressed: _problem != null ? null : _save,
-        child: Text(context.t.save),
-      ),
-    ],
   );
 }
 
@@ -721,34 +742,37 @@ class _MoneyDialogState extends State<_MoneyDialog> {
   String? _problem;
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.title),
-    content: SizedBox(
-      width: 360,
-      child: Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: MoneyField(
-          label: context.t.amount,
-          value: widget.value,
-          autofocus: true,
-          onChanged: (money, problem) => setState(() {
-            _money = money;
-            _problem = problem;
-          }),
+  Widget build(BuildContext context) => KeepsText(
+    changed: _problem != null || _money != widget.value,
+    child: AlertDialog(
+      title: Text(widget.title),
+      content: SizedBox(
+        width: 360,
+        child: Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: MoneyField(
+            label: context.t.amount,
+            value: widget.value,
+            autofocus: true,
+            onChanged: (money, problem) => setState(() {
+              _money = money;
+              _problem = problem;
+            }),
+          ),
         ),
       ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(context.t.cancel),
+        ),
+        FilledButton(
+          onPressed: _problem != null
+              ? null
+              : () => Navigator.pop(context, (_money,)),
+          child: Text(context.t.save),
+        ),
+      ],
     ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: Text(context.t.cancel),
-      ),
-      FilledButton(
-        onPressed: _problem != null
-            ? null
-            : () => Navigator.pop(context, (_money,)),
-        child: Text(context.t.save),
-      ),
-    ],
   );
 }

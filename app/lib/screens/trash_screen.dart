@@ -2,6 +2,7 @@ import 'package:kabinett_core/kabinett_core.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../l10n/texts.dart';
+import '../theme.dart';
 import '../widgets/ask.dart';
 import '../widgets/parts.dart';
 import '../widgets/scope.dart';
@@ -56,11 +57,20 @@ class TrashScreen extends StatelessWidget {
           title: Text(t.trash),
           actions: [
             if (gone.isNotEmpty)
-              TextButton(
-                onPressed: () =>
-                    _erase(context, [for (final each in gone) each.id]),
-                child: Text(t.emptyTrash),
-              ),
+              // A large text on the button hides the title of the page.
+              if (context.hasLargeText)
+                IconButton(
+                  tooltip: t.emptyTrash,
+                  icon: const Icon(Icons.delete_sweep_outlined),
+                  onPressed: () =>
+                      _erase(context, [for (final each in gone) each.id]),
+                )
+              else
+                TextButton(
+                  onPressed: () =>
+                      _erase(context, [for (final each in gone) each.id]),
+                  child: Text(t.emptyTrash),
+                ),
           ],
         ),
         body: gone.isEmpty

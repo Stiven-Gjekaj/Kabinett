@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/services.dart';
 import '../l10n/texts.dart';
+import 'ask.dart';
+import 'parts.dart';
 
 /// Gives the services to each screen.
 class Scope extends InheritedWidget {
@@ -59,9 +61,26 @@ class _LiveState<T> extends State<Live<T>> {
   Widget build(BuildContext context) => StreamBuilder<T>(
     stream: _stream,
     builder: (context, state) {
-      if (state.hasError) return Center(child: Text('${state.error}'));
-      if (!state.hasData) return widget.waiting ?? const SizedBox.shrink();
-      return widget.builder(context, state.data as T);
+      if (state.error case final Object error) {
+        final problem = Empty(
+          icon: Icons.error_outline,
+          title: context.t.didNotWork,
+          text: problemText(context.t, error),
+        );
+        // A full page also needs its button Back.
+        return widget.waiting is Scaffold
+            ? Scaffold(appBar: AppBar(), body: problem)
+            : problem;
+      }
+      final data = state.data;
+      // Null can be an answer: the record is gone.
+      final answered =
+          data != null ||
+          state.connectionState == ConnectionState.active ||
+          state.connectionState == ConnectionState.done;
+      return answered && data is T
+          ? widget.builder(context, data)
+          : widget.waiting ?? const SizedBox.shrink();
     },
   );
 }

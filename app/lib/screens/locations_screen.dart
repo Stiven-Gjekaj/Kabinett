@@ -166,7 +166,7 @@ class _InLocation extends StatelessWidget {
   @override
   Widget build(BuildContext context) => ListWithDetails(
     list: Scaffold(
-      appBar: AppBar(title: Text(row.name)),
+      appBar: AppBar(title: BarTitle(row.name)),
       body: Live(
         stream: () => context.app.db
             .queryThings(ThingQuery(locationId: row.id, limit: 2000))

@@ -191,6 +191,9 @@ extension ThemeParts on BuildContext {
   ColorScheme get colors => Theme.of(this).colorScheme;
   KabinettColors get cabinet => Theme.of(this).extension<KabinettColors>()!;
 
+  /// The user selected a text so large that a row for two parts breaks words.
+  bool get hasLargeText => MediaQuery.textScalerOf(this).scale(14) >= 14 * 1.5;
+
   /// Small text that supports a title.
   TextStyle get quiet =>
       Theme.of(this).textTheme.bodyMedium!

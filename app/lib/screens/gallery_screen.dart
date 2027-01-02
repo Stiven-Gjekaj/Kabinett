@@ -115,17 +115,19 @@ class _GalleryScreenState extends State<GalleryScreen> {
       ),
       body: PageBody(
         children: [
-          SegmentedButton<GalleryKind>(
-            showSelectedIcon: false,
-            segments: [
-              ButtonSegment(value: GalleryKind.type, label: Text(t.types)),
-              ButtonSegment(
-                value: GalleryKind.checklist,
-                label: Text(t.checklists),
-              ),
-            ],
-            selected: {_kind},
-            onSelectionChanged: (now) => setState(() => _kind = now.single),
+          Sideways(
+            child: SegmentedButton<GalleryKind>(
+              showSelectedIcon: false,
+              segments: [
+                ButtonSegment(value: GalleryKind.type, label: Text(t.types)),
+                ButtonSegment(
+                  value: GalleryKind.checklist,
+                  label: Text(t.checklists),
+                ),
+              ],
+              selected: {_kind},
+              onSelectionChanged: (now) => setState(() => _kind = now.single),
+            ),
           ),
           const SizedBox(height: 12),
           TextField(

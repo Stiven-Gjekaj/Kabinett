@@ -150,7 +150,15 @@ class _StatisticsScreenState extends State<StatisticsScreen> {
         if (totals.paid.isEmpty && totals.value.isEmpty)
           Text(t.noMoney)
         else ...[
-          for (final each in totals.value) FactLine(t.valueNow, money(each)),
+          // The value of a part must not look like a loss next to the price of
+          // all copies. With more currencies, the count is not for one line.
+          for (final each in totals.value)
+            FactLine(
+              totals.valued < totals.copies && totals.value.length == 1
+                  ? t.valueNowOf(n: totals.valued, total: totals.copies)
+                  : t.valueNow,
+              money(each),
+            ),
           for (final each in totals.paid) FactLine(t.paidTotal, money(each)),
           Text(
             t.valuedCount(n: totals.valued, total: totals.copies),

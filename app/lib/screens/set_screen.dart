@@ -196,9 +196,11 @@ class _SetScreenState extends State<SetScreen> {
               text: t.deleteSetHelp,
               yes: t.delete,
             );
-            if (!yes) return;
-            await app.store.write([Edit.delete(RecordKind.set, set.id)]);
-            if (mounted) Navigator.pop(context);
+            if (!yes || !mounted) return;
+            await leaveAnd(
+              context,
+              (_) => app.store.write([Edit.delete(RecordKind.set, set.id)]),
+            );
           },
           t.delete,
           icon: Icons.delete_outline,
@@ -238,7 +240,7 @@ class _SetScreenState extends State<SetScreen> {
           : ListWithDetails(
               list: Scaffold(
                 appBar: AppBar(
-                  title: Text(set.name),
+                  title: BarTitle(set.name),
                   actions: [
                     IconButton(
                       tooltip: t.addEntries,
@@ -317,15 +319,18 @@ class _SetScreenState extends State<SetScreen> {
                 onChanged: (text) => setState(() => _search = text),
               ),
               const SizedBox(height: 8),
-              SegmentedButton<_Show>(
-                showSelectedIcon: false,
-                segments: [
-                  ButtonSegment(value: _Show.all, label: Text(t.all)),
-                  ButtonSegment(value: _Show.owned, label: Text(t.owned)),
-                  ButtonSegment(value: _Show.missing, label: Text(t.missing)),
-                ],
-                selected: {_show},
-                onSelectionChanged: (now) => setState(() => _show = now.single),
+              Sideways(
+                child: SegmentedButton<_Show>(
+                  showSelectedIcon: false,
+                  segments: [
+                    ButtonSegment(value: _Show.all, label: Text(t.all)),
+                    ButtonSegment(value: _Show.owned, label: Text(t.owned)),
+                    ButtonSegment(value: _Show.missing, label: Text(t.missing)),
+                  ],
+                  selected: {_show},
+                  onSelectionChanged: (now) =>
+                      setState(() => _show = now.single),
+                ),
               ),
             ],
           ),
@@ -395,10 +400,16 @@ class _SetScreenState extends State<SetScreen> {
                       Positioned(
                         right: 4,
                         top: 4,
-                        child: Icon(
-                          Icons.check_circle,
-                          size: 20,
-                          color: context.colors.primary,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: context.colors.surface,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.check_circle,
+                            size: 20,
+                            color: context.colors.primary,
+                          ),
                         ),
                       ),
                   ],

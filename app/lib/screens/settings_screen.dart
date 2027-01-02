@@ -82,16 +82,18 @@ class SettingsScreen extends StatelessWidget {
               () => open(const _StorageScreen()),
             ),
             Heading(t.appearance),
-            SegmentedButton<String>(
-              showSelectedIcon: false,
-              segments: [
-                ButtonSegment(value: '', label: Text(t.themeSystem)),
-                ButtonSegment(value: 'light', label: Text(t.themeLight)),
-                ButtonSegment(value: 'dark', label: Text(t.themeDark)),
-              ],
-              selected: {settings.theme ?? ''},
-              onSelectionChanged: (now) =>
-                  settings.theme = now.single.isEmpty ? null : now.single,
+            Sideways(
+              child: SegmentedButton<String>(
+                showSelectedIcon: false,
+                segments: [
+                  ButtonSegment(value: '', label: Text(t.themeSystem)),
+                  ButtonSegment(value: 'light', label: Text(t.themeLight)),
+                  ButtonSegment(value: 'dark', label: Text(t.themeDark)),
+                ],
+                selected: {settings.theme ?? ''},
+                onSelectionChanged: (now) =>
+                    settings.theme = now.single.isEmpty ? null : now.single,
+              ),
             ),
             const SizedBox(height: 8),
             ListTile(
