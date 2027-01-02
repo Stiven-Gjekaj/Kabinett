@@ -403,4 +403,47 @@ void main() {
     );
     expect(file.rows.single, ['Collector\u2019s \u0160\u00e9', '\u20ac12,50']);
   });
+
+  /// Imports an export of the collection into a new, empty collection.
+  Future<String> copyOfAll() async {
+    final file = table(await exportCsv(library, collection));
+    final other = await library.addCollection(cardType(), 'Other');
+    final result = await CsvPlan.make(
+      library,
+      other,
+      file,
+      CsvMap.guess(cardType(), file.headers),
+      euro,
+    );
+    expect(result.problems, isEmpty);
+    await result.apply();
+    return other;
+  }
+
+  test('Two items with one identity stay two items', () async {
+    const same = {
+      'set_name': 'Base',
+      'number': '1',
+      'variant': 'Holo',
+      'language': 'English',
+    };
+    final a = await library.addThing(collection, {'name': 'A', ...same});
+    await library.addCopy(a);
+    await library.addThing(collection, {'name': 'B', ...same});
+    final other = await copyOfAll();
+    final made = await store.db
+        .queryThings(ThingQuery(collectionId: other))
+        .get();
+    expect(made.map((t) => (t.title, t.copies)), [('A', 2), ('B', 1)]);
+    // An item that was there before the import is still the same item.
+    final file = table(await exportCsv(library, collection));
+    final again = await CsvPlan.make(
+      library,
+      other,
+      file,
+      CsvMap.guess(cardType(), file.headers),
+      euro,
+    );
+    expect(again.count(CsvAction.skip), 3);
+  });
 }

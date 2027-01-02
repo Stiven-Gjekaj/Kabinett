@@ -548,10 +548,19 @@ class CsvPlan {
 }
 
 class _Known {
-  _Known(this.id, this.title, {required this.fromFile, required this.copies});
+  _Known(
+    this.id,
+    this.title, {
+    required this.fromFile,
+    required this.copies,
+    this.fileThing,
+  });
   final String id;
   final String title;
   final bool fromFile;
+
+  /// The id that the thing has in the file.
+  final String? fileThing;
   int copies;
 }
 
@@ -806,7 +815,13 @@ class _PlanMaker {
     ];
     final clock = plan._library.store.clock;
     final identity = type.identityOf(type.calculate(values));
-    final known = byFileId[fileThing] ?? byIdentity[identity];
+    var known = byFileId[fileThing] ?? byIdentity[identity];
+    if (fileThing != null &&
+        known?.fileThing != null &&
+        known?.fileThing != fileThing) {
+      // The file says that these are two items.
+      known = null;
+    }
     if (known == null) {
       final id = newId();
       plan._edits.add([
@@ -820,8 +835,14 @@ class _PlanMaker {
         ...newCopies(id, quantity),
       ]);
       plan._newThings.add(id);
-      final made = _Known(id, title, fromFile: true, copies: quantity);
-      if (identity != null) byIdentity[identity] = made;
+      final made = _Known(
+        id,
+        title,
+        fromFile: true,
+        copies: quantity,
+        fileThing: fileThing,
+      );
+      if (identity != null) byIdentity.putIfAbsent(identity, () => made);
       if (fileThing != null) byFileId[fileThing] = made;
       plan.rows.add(CsvRow(line, title, CsvAction.add, copies: quantity));
       return;
