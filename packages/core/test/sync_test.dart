@@ -654,6 +654,42 @@ void main() {
     await synced(a, b);
   });
 
+  for (final isCode in [true, false]) {
+    final how = isCode ? 'a code' : 'digits';
+    test('two devices that removed each other link with $how', () async {
+      final a = await device('A', alone: true);
+      final b = await device('B', alone: true);
+      await b.link(a);
+      await synced(a, b);
+      await b.service.stop();
+      await until(() => a.statusOf(b).phase == PeerPhase.away);
+      await a.service.remove(b.store.deviceId);
+      await a.service.stop();
+      await b.service.remove(a.store.deviceId);
+
+      Future<void> link() async {
+        if (isCode) {
+          await a.link(b);
+          return;
+        }
+        await b.service.openWindow(askDigits: (_) async => true);
+        await a.service.linkByDigits(
+          ['127.0.0.1'],
+          b.service.listeningPort!,
+          (_) async => true,
+        );
+      }
+
+      // Each device hears that it is removed, and makes a new key.
+      final oldKey = b.keys.secret;
+      await expectLater(link(), stops(SyncStop.removedHere));
+      await until(() => b.keys.secret != oldKey);
+      await expectLater(link(), stops(SyncStop.removed));
+      await link();
+      await synced(a, b);
+    });
+  }
+
   test('a removed device that links with digits hears it', () async {
     final a = await device('A', alone: true);
     final b = await device('B', alone: true);
@@ -679,6 +715,37 @@ void main() {
     await digits();
     await synced(b, c);
     expect(await b.service.peers(), hasLength(2));
+  });
+
+  test('a removed device causes one new key only', () async {
+    final a = await device('A', alone: true);
+    final b = await device('B', alone: true);
+    await b.link(a);
+    final old = NoiseKeys.fromSecret(sodium, b.keys.secret!);
+    await b.service.stop();
+    await until(() => a.statusOf(b).phase == PeerPhase.away);
+    await a.service.remove(b.store.deviceId);
+    Future<void> say() async {
+      final channel = await SyncChannel.connect(
+        sodium,
+        await dialSocket('127.0.0.1', a.service.listeningPort!),
+        old,
+        accept: (_) => true,
+      );
+      await channel.refuse(SyncStop.removed);
+    }
+
+    final first = a.keys.secret;
+    await say();
+    await until(() => a.keys.secret != first);
+    final second = a.keys.secret;
+    final (window, _) = await a.service.openWindow(
+      askDigits: (_) async => false,
+    );
+    await say();
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(a.keys.secret, second);
+    expect(window.isOpen, isTrue);
   });
 
   test('a device that says "removed" ends only its own link', () async {

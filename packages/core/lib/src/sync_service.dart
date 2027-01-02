@@ -89,6 +89,9 @@ class SyncService {
   final Dial _dial;
 
   NoiseKeys? _keys;
+
+  /// The removed devices that already caused a new key.
+  final _renewedFor = <String>{};
   ServerSocket? _server;
   StreamSubscription<void>? _serving;
   StreamSubscription<void>? _finding;
@@ -573,17 +576,23 @@ class SyncService {
     final SyncChannel channel;
     final SyncMessage hello;
     SyncChannel? shaken;
+    NoiseKeys? keys;
     try {
-      channel = shaken = await SyncChannel.answer(
-        sodium,
-        link,
-        await _ownKeys(),
-      );
+      keys = await _ownKeys();
+      channel = shaken = await SyncChannel.answer(sodium, link, keys);
       hello = await channel.expect(MessageKind.hello);
     } on SyncException catch (error) {
       link.close();
       if (shaken != null && error.stop == SyncStop.removed) {
-        await _forget(shaken.remoteKey);
+        // Two devices can remove each other. Then none of them has a link, and
+        // only a new key makes a new one possible. One new key is sufficient,
+        // because the other device also needs one.
+        final key = keyText(shaken.remoteKey);
+        final isMutual =
+            await _isRemoved(key) &&
+            identical(keys, _keys) &&
+            _renewedFor.add(key);
+        await _forget(shaken.remoteKey, isLinking: isMutual);
       }
       return;
     } finally {
