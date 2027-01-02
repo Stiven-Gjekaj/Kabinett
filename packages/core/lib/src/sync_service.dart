@@ -433,6 +433,10 @@ class SyncService {
       throw const SyncException(SyncStop.removedHere);
     }
     final me = await _me();
+    // A connection of the old link would write its old count into the new one.
+    final old = _sessions[other.device];
+    old?.session.stop();
+    await old?.ended.future;
     await db.transaction(() async {
       // The same key or the same device cannot be there two times.
       await (db.delete(db.peers)..where(

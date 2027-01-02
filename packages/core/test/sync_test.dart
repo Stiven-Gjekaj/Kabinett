@@ -94,6 +94,33 @@ void main() {
       expect(titles.map((t) => t.title), unorderedEquals(['From A', 'From B']));
     });
 
+    test('a new link of connected devices brings a lost item', () async {
+      final a = await device('A', alone: true);
+      final b = await device('B', alone: true);
+      final collection = await addCollection(a.store);
+      await b.link(a);
+      await synced(a, b);
+      await b.service.stop();
+      await until(() => a.statusOf(b).phase == PeerPhase.away);
+      await addThing(a.store, collection, {'name': 'Lost'});
+      // B counts a row that it does not have. Version 1.0.0 can do this.
+      await PeerNotes(a.store.db, b.store.deviceId).setGiven(null);
+      await b.store.db.customStatement('UPDATE peers SET received = ?', [
+        a.store.lastSeq,
+      ]);
+      await b.service.start();
+      bool isSynced() =>
+          a.statusOf(b).phase == PeerPhase.synced &&
+          b.statusOf(a).phase == PeerPhase.synced;
+      await until(isSynced);
+      expect(await b.store.db.select(b.store.db.things).get(), isEmpty);
+
+      await b.link(a);
+      await synced(a, b);
+      final things = await b.store.db.select(b.store.db.things).get();
+      expect(things.single.title, 'Lost');
+    });
+
     test('six digits link two devices when both people say yes', () async {
       final a = await device('A');
       final b = await device('B');
