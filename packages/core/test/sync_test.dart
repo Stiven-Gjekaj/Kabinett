@@ -58,12 +58,14 @@ void main() {
     net = TestNet();
     wall = TestWall();
   });
-  tearDown(() async {
+  Future<void> closeAll() async {
     for (final each in open) {
       await each.close();
     }
     open.clear();
-  });
+  }
+
+  tearDown(closeAll);
 
   Future<void> synced(TestDevice a, TestDevice b) => until(
     () async =>
@@ -1094,7 +1096,11 @@ void main() {
       file = File('${folder.path}/a.db');
       keys = MemoryKeys();
     });
-    tearDown(() => folder.delete(recursive: true));
+    tearDown(() async {
+      // Windows does not delete a database that is open.
+      await closeAll();
+      await folder.delete(recursive: true);
+    });
 
     Future<TestDevice> openA() async => TestDevice.start(
       sodium,

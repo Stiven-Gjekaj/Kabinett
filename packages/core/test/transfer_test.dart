@@ -923,7 +923,7 @@ void main() {
     await app.store.db.customStatement('VACUUM INTO ?', [file.path]);
     final folder = Directory('${app.folder.path}/before')..createSync();
     const next = KabinettDatabase.currentSchema + 1;
-    final other = File('${folder.path}/version-0-${newId()}.sqlite')
+    final other = File(p.join(folder.path, 'version-0-${newId()}.sqlite'))
       ..createSync();
     // The app stopped while it made the copy.
     for (final name in ['new.sqlite', 'new.sqlite-journal']) {
