@@ -391,6 +391,11 @@ class SyncService {
               address: Value(hosts.isEmpty ? null : _join(hosts, port)),
             ),
           );
+      // The two devices can know each other from a time before, and one of them
+      // can have an old copy of its database.
+      final notes = PeerNotes(db, other.device);
+      await notes.setGiven(null);
+      await notes.setNeedsWhole(true);
       await store.write([
         for (final each in [me, other])
           Edit(RecordKind.device, each.recordId, {'name': each.name}),
@@ -531,7 +536,7 @@ class SyncService {
         );
       }
       checkHello(hello, store);
-      await channel.send(syncHello(store, deviceName()));
+      await channel.send(syncHello(store, deviceName(), peer));
       await _live(channel, peer, hello, dialed: false);
     } on SyncException catch (error) {
       _show(await _peerWith(channel.remoteKey), error);
@@ -593,7 +598,9 @@ class SyncService {
           return peer != null && !_sessions.containsKey(peer!.device);
         },
       );
-      await channel.send(syncHello(store, deviceName()));
+      // The row can be newer than the one that the search started with.
+      peer = await _peerWith(channel.remoteKey) ?? peer;
+      await channel.send(syncHello(store, deviceName(), peer));
       final hello = await channel.expect(MessageKind.hello);
       checkHello(hello, store);
       final db = store.db;

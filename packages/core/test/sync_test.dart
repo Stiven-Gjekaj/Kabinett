@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:drift/native.dart';
 import 'package:image/image.dart' as img;
 import 'package:kabinett_core/kabinett_core.dart';
 import 'package:kabinett_core/src/noise.dart';
@@ -732,6 +733,200 @@ void main() {
     await addThing(a.store, collection, {'name': 'X'});
     await b.service.start();
     await synced(a, b);
+  });
+
+  group('An old copy of a database', () {
+    late Directory folder;
+    late File file;
+    late MemoryKeys keys;
+    setUp(() async {
+      folder = await Directory.systemTemp.createTemp('kabinett_old');
+      file = File('${folder.path}/a.db');
+      keys = MemoryKeys();
+    });
+    tearDown(() => folder.delete(recursive: true));
+
+    Future<TestDevice> openA() async => TestDevice.start(
+      sodium,
+      'A',
+      net: net,
+      wall: wall,
+      keys: keys,
+      store: await Store.open(
+        KabinettDatabase(NativeDatabase(file)),
+        wall: wall.call,
+      ),
+    );
+
+    /// Syncs A with B, and puts the database of A back to the time before the
+    /// item "Later".
+    Future<String> goBack(TestDevice b) async {
+      var a = await openA();
+      final collection = await addCollection(a.store);
+      await addThing(a.store, collection, {'name': 'Old'});
+      await b.link(a);
+      await addThing(b.store, collection, {'name': 'Old on B'});
+      await synced(a, b);
+      await a.close();
+      final copy = await file.copy('${folder.path}/copy.db');
+
+      a = await openA();
+      await a.service.start();
+      wall.advance();
+      await addThing(a.store, collection, {'name': 'Later'});
+      await addThing(b.store, collection, {'name': 'Later on B'});
+      await synced(a, b);
+      await a.close();
+      await copy.copy(file.path);
+      wall.advance();
+      return collection;
+    }
+
+    Future<List<String>> titles(TestDevice of) async => [
+      for (final row in await of.store.db.select(of.store.db.things).get())
+        row.title,
+    ]..sort();
+
+    test('gets its rows back', () async {
+      final b = await device('B');
+      await goBack(b);
+      final a = await openA();
+      open.add(a);
+      await a.service.start();
+      await synced(a, b);
+      expect(await titles(a), ['Later', 'Later on B', 'Old', 'Old on B']);
+      expect(await titles(b), await titles(a));
+    });
+
+    test('gives its new rows too', () async {
+      final b = await device('B');
+      final collection = await goBack(b);
+      final a = await openA();
+      open.add(a);
+      for (var i = 0; i < 9; i++) {
+        await addThing(a.store, collection, {'name': 'New $i'});
+      }
+      await a.service.start();
+      await synced(a, b);
+      expect(await titles(a), hasLength(13));
+      expect(await titles(b), await titles(a));
+    });
+
+    test('gets its rows back after a cut', () async {
+      final b = await device('B');
+      await goBack(b);
+      var a = await openA();
+      // The first connection ends directly after the question for all rows.
+      final peer = (await a.service.peers()).single;
+      final channel = await SyncChannel.connect(
+        sodium,
+        await dialSocket('127.0.0.1', b.service.listeningPort!),
+        NoiseKeys.fromSecret(sodium, keys.secret!),
+        accept: (_) => true,
+      );
+      await channel.send(syncHello(a.store, 'A', peer));
+      final hello = await channel.expect(MessageKind.hello);
+      final session = SyncSession(
+        store: a.store,
+        photos: a.photos,
+        channel: channel,
+        peer: peer.device,
+        hello: hello,
+        claims: {},
+        times: quick,
+      );
+      final ends = expectLater(session.run(), stops(SyncStop.lost));
+      await until(() => PeerNotes(a.store.db, peer.device).needsWhole());
+      session.stop();
+      await ends;
+      await a.close();
+
+      a = await openA();
+      open.add(a);
+      await a.service.start();
+      await synced(a, b);
+      expect(await titles(a), ['Later', 'Later on B', 'Old', 'Old on B']);
+    });
+
+    test('gets its rows back after a new link', () async {
+      final b = await device('B');
+      await goBack(b);
+      // The storage of the keys did not come back with the database.
+      keys.secret = null;
+      final a = await openA();
+      open.add(a);
+      await a.link(b);
+      await synced(a, b);
+      expect(await titles(a), ['Later', 'Later on B', 'Old', 'Old on B']);
+    });
+
+    test('is not found when nothing went back', () async {
+      final b = await device('B');
+      var a = await openA();
+      final collection = await addCollection(a.store);
+      await b.link(a);
+      await synced(a, b);
+      for (var i = 0; i < 3; i++) {
+        await a.close();
+        await addThing(b.store, collection, {'name': 'B $i'});
+        a = await openA();
+        final known = await PeerNotes(a.store.db, b.store.deviceId).given();
+        expect(
+          (await b.service.peers()).single.received,
+          lessThanOrEqualTo(known!),
+        );
+        await addThing(a.store, collection, {'name': 'A $i'});
+        await a.service.start();
+        await synced(a, b);
+        final given = await PeerNotes(a.store.db, b.store.deviceId).given();
+        expect(given, a.store.lastSeq);
+        expect((await b.service.peers()).single.received, given);
+      }
+      open.add(a);
+    });
+  });
+
+  group('Version 1.0.0', () {
+    for (final newDials in [false, true]) {
+      final who = newDials ? 'new' : 'old';
+      test('syncs in the two directions when the $who one connects', () async {
+        final a = await device('New');
+        final first = await FirstVersion.start(sodium, net, wall);
+        addTearDown(first.close);
+        final collection = await addCollection(a.store);
+        await addThing(a.store, collection, {'name': 'From new'});
+        await first.link(a);
+        newDials ? await first.listen() : await first.connect(a);
+        Future<bool> same() async =>
+            await a.store.fingerprint() == await first.store.fingerprint();
+        await until(same);
+        await first.add(collection, 'From old');
+        await until(same);
+        await addThing(a.store, collection, {'name': 'More from new'});
+        await until(same);
+        expect(
+          await first.store.db.select(first.store.db.things).get(),
+          hasLength(3),
+        );
+        await until(
+          () =>
+              a.service.statusOf(first.store.deviceId).phase ==
+              PeerPhase.synced,
+        );
+
+        // A second connection continues at the same row.
+        first.disconnect();
+        await until(
+          () =>
+              a.service.statusOf(first.store.deviceId).phase !=
+              PeerPhase.synced,
+        );
+        await addThing(a.store, collection, {'name': 'While away'});
+        if (!newDials) await first.connect(a);
+        await until(same);
+        expect(first.seen.map((m) => m.json['again']), everyElement(isNull));
+      });
+    }
   });
 
   test(
