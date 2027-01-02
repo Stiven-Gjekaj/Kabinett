@@ -828,7 +828,8 @@ class _PlanMaker {
         Edit(RecordKind.thing, id, {
           'owner': plan._collectionId,
           'created': clock.wallMillis,
-          'wanted': wanted == true && quantity == 0,
+          // Only a file of Kabinett says "wanted" about an item with a copy.
+          'wanted': wanted == true && (quantity == 0 || fileThing != null),
           for (final entry in values.entries) 'v:${entry.key}': entry.value,
           for (final tag in _tags(text(CsvPart.tags))) 'tag:$tag': true,
         }),
@@ -857,7 +858,9 @@ class _PlanMaker {
     }
     plan._edits.add([
       ...newCopies(known.id, quantity),
-      Edit(RecordKind.thing, known.id, {'wanted': false}),
+      Edit(RecordKind.thing, known.id, {
+        'wanted': wanted == true && fileThing != null,
+      }),
     ]);
     if (known.fromFile) known.copies += quantity;
     plan.rows.add(

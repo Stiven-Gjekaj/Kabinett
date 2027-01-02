@@ -446,4 +446,17 @@ void main() {
     );
     expect(again.count(CsvAction.skip), 3);
   });
+
+  test('An item with a copy stays on the wishlist', () async {
+    final id = await library.addThing(collection, {'name': 'A'});
+    await library.addCopy(id);
+    await store.write([
+      Edit(RecordKind.thing, id, {'wanted': true}),
+    ]);
+    final other = await copyOfAll();
+    final thing =
+        (await store.db.queryThings(ThingQuery(collectionId: other)).get())
+            .single;
+    expect((thing.copies, thing.wanted), (2, true));
+  });
 }
