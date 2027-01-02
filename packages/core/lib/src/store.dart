@@ -502,17 +502,7 @@ class Store {
         if (patch.fields['owner']?.value case final String owner) owner,
       },
     };
-    final gone = {
-      for (final row
-          in await db
-              .customSelect(
-                'SELECT id, stamp FROM purges '
-                'WHERE id IN (SELECT value FROM json_each(?))',
-                variables: [Variable(jsonEncode(linkIds.toList()))],
-              )
-              .get())
-        row.read<String>('id'): Stamp.parse(row.read<String>('stamp')),
-    };
+    final gone = await _purgeStamps(linkIds);
     if (gone.isNotEmpty) {
       final late = <PurgeMark>[];
       var grew = true;
@@ -711,6 +701,19 @@ class Store {
         );
   }
 
+  /// The stamp of the newest deletion marker of each record that has one.
+  Future<Map<String, Stamp>> _purgeStamps(Iterable<String> ids) async => {
+    for (final row
+        in await db
+            .customSelect(
+              'SELECT id, stamp FROM purges '
+              'WHERE id IN (SELECT value FROM json_each(?))',
+              variables: [Variable(jsonEncode(ids.toList()))],
+            )
+            .get())
+      row.read<String>('id'): Stamp.parse(row.read<String>('stamp')),
+  };
+
   Future<Set<String>> _applyPurges(
     Iterable<PurgeMark> marks,
     String? origin,
@@ -760,16 +763,7 @@ class Store {
 
     final ids = jsonEncode(wanted.keys.toList());
     const among = 'IN (SELECT value FROM json_each(?))';
-    final known = {
-      for (final row
-          in await db
-              .customSelect(
-                'SELECT id, stamp FROM purges WHERE id $among',
-                variables: [Variable(ids)],
-              )
-              .get())
-        row.read<String>('id'): Stamp.parse(row.read<String>('stamp')),
-    };
+    final known = await _purgeStamps(wanted.keys);
     final rows = <PurgesCompanion>[];
     for (final MapEntry(key: id, value: stamp) in wanted.entries) {
       final old = known[id];
