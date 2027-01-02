@@ -59,7 +59,14 @@ class CsvTable {
     }
     final List<List<dynamic>> raw;
     try {
-      raw = csv.decode(_text(bytes));
+      final text = _text(bytes);
+      final separator = _separator.firstMatch(text);
+      raw = separator == null
+          ? csv.decode(text)
+          : Csv(
+              fieldDelimiter: separator[1]!,
+              autoDetect: false,
+            ).decode(text.substring(separator.end));
     } on FormatException {
       throw const InvalidFileException('This is not a correct CSV file');
     }
@@ -82,6 +89,12 @@ class CsvTable {
 
   final List<String> headers;
   final List<List<String>> rows;
+
+  /// Some programs write their separator into the first line, for Excel.
+  static final _separator = RegExp(
+    r'^"?sep=([^"\r\n])"?[ \t]*(?:\r\n|\r|\n)',
+    caseSensitive: false,
+  );
 
   static String _text(Uint8List bytes) {
     if (bytes.length > 1 && bytes[0] == 0xff && bytes[1] == 0xfe) {

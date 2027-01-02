@@ -378,4 +378,13 @@ void main() {
     // An empty cell still erases its value.
     expect(copy.notes, '');
   });
+
+  test('The reader skips a line that names the separator', () {
+    for (final line in ['"sep=,"\r\n', 'sep=,\n', '"SEP=,"\n']) {
+      final file = table('${line}Name,Number\nA;b,1\n');
+      expect(file.headers, ['Name', 'Number'], reason: line);
+      expect(file.rows.single, ['A;b', '1'], reason: line);
+    }
+    expect(table('"sep=|"\nName|X\nA,b|1\n').rows.single, ['A,b', '1']);
+  });
 }
