@@ -77,6 +77,16 @@ extension Statistics on KabinettDatabase {
   Selectable<QueryRow> _rows(String sql, String? collection) =>
       customSelect(sql, variables: _variables(collection), readsFrom: _tables);
 
+  /// The newest value of each copy.
+  Future<Map<String, ValueRow>> newestValues() async => {
+    for (final row
+        in await (select(copyValues)
+              ..where((v) => v.alive)
+              ..orderBy(newestValueLast))
+            .get())
+      row.copyId: row,
+  };
+
   Future<Totals> totals([String? collection]) async {
     final filter = _in(collection);
     final counts = await _rows(

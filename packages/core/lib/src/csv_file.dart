@@ -390,16 +390,6 @@ List<String> _splitTags(String cell) {
   return out;
 }
 
-/// The newest value of each copy.
-Future<Map<String, ValueRow>> _newestValues(KabinettDatabase db) async => {
-  for (final row
-      in await (db.select(db.copyValues)
-            ..where((v) => v.alive)
-            ..orderBy(newestValueLast))
-          .get())
-    row.copyId: row,
-};
-
 /// Writes a collection as CSV, with one row for each copy.
 ///
 /// A thing without a copy has one row. A text that a spreadsheet can run as a
@@ -446,7 +436,7 @@ Future<String> exportCsv(Library library, String collectionId) async {
           .get()) {
     (tags[row.read<String>('thing')] ??= []).add(row.read('name'));
   }
-  final values = await _newestValues(db);
+  final values = await db.newestValues();
 
   String safe(String text) => _formulaStart.hasMatch(text) ? "'$text" : text;
   final rows = <List<Object?>>[
@@ -710,7 +700,7 @@ class _PlanMaker {
       },
       tagsOf,
       {for (final row in await db.select(db.purges).get()) row.id},
-      await _newestValues(db),
+      await db.newestValues(),
     );
   }
 

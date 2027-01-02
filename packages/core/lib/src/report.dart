@@ -109,16 +109,9 @@ Future<List<ReportItem>> reportItems(
           .get()) {
     if (rows.containsKey(row.thingId)) (copies[row.thingId] ??= []).add(row);
   }
-  final values = <String, ValueRow>{};
-  if (options.prices) {
-    for (final row
-        in await (db.select(db.copyValues)
-              ..where((v) => v.alive)
-              ..orderBy(newestValueLast))
-            .get()) {
-      values[row.copyId] = row;
-    }
-  }
+  final values = options.prices
+      ? await db.newestValues()
+      : const <String, ValueRow>{};
   final locations = {
     if (options.locations)
       for (final row in await (db.select(
