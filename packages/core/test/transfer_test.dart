@@ -658,6 +658,17 @@ void main() {
       expect(app.photos.has(hash), isTrue);
     });
 
+    test('stays, also if the others have a time in the future', () async {
+      final now = wall.now;
+      wall.now = now.add(const Duration(days: 3000));
+      for (var i = 0; i < keptBackups; i++) {
+        await make();
+      }
+      wall.now = now;
+      final info = await make();
+      expect((await backups.list()).last.path, info.path);
+    });
+
     test('that stops halfway leaves no files', () async {
       await make();
       final before = filesIn(outside);

@@ -252,7 +252,7 @@ class Backups {
       await _tryTo(() => place.delete(folder));
       rethrow;
     }
-    await _clean(device, keep);
+    await _clean(device, {folder, ?keep});
     onProgress?.call(1);
     return info;
   }
@@ -333,14 +333,18 @@ class Backups {
     return out..sort((a, b) => b.made.compareTo(a.made));
   }
 
-  Future<void> _clean(String device, String? keep) async {
+  /// Removes the old backups. A backup with a path in [keep] stays.
+  ///
+  /// The new backup must be one of them. If the clock was wrong before, its time
+  /// can be older than the time of the others.
+  Future<void> _clean(String device, Set<String> keep) async {
     final closed = <String, Exception>{};
     final complete = await _listOf(device, closed);
     bool isDaily(BackupInfo each) => each.reason == BackupReason.daily;
     final kept = {
       ...complete.where(isDaily).take(keptBackups),
       ...complete.where((each) => !isDaily(each)).take(keptBackups),
-      ...complete.where((each) => each.path == keep),
+      ...complete.where((each) => keep.contains(each.path)),
     };
     final keptPaths = {for (final each in kept) each.path, ...closed.keys};
     for (final name in await place.list('$device/backups')) {
