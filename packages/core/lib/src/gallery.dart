@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'checklist.dart';
 import 'ids.dart';
 import 'reader.dart';
+import 'text.dart';
 import 'type_def.dart';
 
 const galleryFormatVersion = 1;
@@ -541,14 +542,18 @@ class GalleryLinks {
 
   Uri get index => raw('index.json');
 
-  static String pathFor(GalleryKind kind, String name) {
-    var slug = name
-        .toLowerCase()
+  /// The path for a new file. Two names with no Latin letters can give the
+  /// same path, so such a path also holds the start of the [id].
+  static String pathFor(GalleryKind kind, String name, {required String id}) {
+    var slug = foldText(name)
         .replaceAll(RegExp('[^a-z0-9]+'), '-')
         .replaceAll(RegExp(r'^-+|-+$'), '');
     if (slug.length > 50) slug = slug.substring(0, 50);
     slug = slug.replaceAll(RegExp(r'-+$'), '');
-    return '${kind.folder}/${slug.isEmpty ? 'my-${kind.id}' : slug}.json';
+    if (!slug.contains(RegExp('[a-z]'))) {
+      slug = '${slug.isEmpty ? 'my-${kind.id}' : slug}-${id.substring(0, 8)}';
+    }
+    return '${kind.folder}/$slug.json';
   }
 
   /// The page that adds a file. When [content] is too long for an address,

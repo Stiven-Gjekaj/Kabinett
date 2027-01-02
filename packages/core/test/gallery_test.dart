@@ -324,10 +324,23 @@ void main() {
     expect(() => read({...entry, 'id': 'x'}), throwsA(anything));
   });
 
+  test('Two names with no Latin letters have two paths', () {
+    String path(String name, [String id = otherId]) =>
+        GalleryLinks.pathFor(GalleryKind.type, name, id: id);
+    expect(path('Münzen'), 'types/munzen.json');
+    expect(path('切手'), 'types/my-type-33333333.json');
+    expect(path('硬貨', listId), 'types/my-type-22222222.json');
+    expect(path('切手 2'), 'types/2-33333333.json');
+  });
+
   test('The links to GitHub hold the file, or say that it is too long', () {
     const links = GalleryLinks('owner/repo');
-    final path = GalleryLinks.pathFor(GalleryKind.type, 'Pokémon & Friends!');
-    expect(path, 'types/pok-mon-friends.json');
+    final path = GalleryLinks.pathFor(
+      GalleryKind.type,
+      'Pokémon & Friends!',
+      id: otherId,
+    );
+    expect(path, 'types/pokemon-friends.json');
     final short = links.submit(path, '{"a": 1}');
     expect(short.fits, isTrue);
     expect(short.uri.queryParameters, {'filename': path, 'value': '{"a": 1}'});

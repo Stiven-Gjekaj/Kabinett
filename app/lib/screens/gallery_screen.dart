@@ -263,6 +263,7 @@ Future<void> publishType(BuildContext context, TypeDef type) => goOver<void>(
   context,
   _PublishScreen(
     kind: GalleryKind.type,
+    id: type.id,
     name: type.name,
     make: (author) => type.copyWith(author: author).toFileText(),
   ),
@@ -273,6 +274,7 @@ Future<void> publishChecklist(BuildContext context, Checklist list) =>
       context,
       _PublishScreen(
         kind: GalleryKind.checklist,
+        id: list.id,
         name: list.name,
         make: (author) => Checklist(
           id: list.id,
@@ -291,10 +293,12 @@ Future<void> publishChecklist(BuildContext context, Checklist list) =>
 class _PublishScreen extends StatefulWidget {
   const _PublishScreen({
     required this.kind,
+    required this.id,
     required this.name,
     required this.make,
   });
   final GalleryKind kind;
+  final String id;
   final String name;
   final String Function(String author) make;
 
@@ -314,7 +318,8 @@ class _PublishScreenState extends State<_PublishScreen> {
   }
 
   String get _text => widget.make(_author.text.trim());
-  String get _path => GalleryLinks.pathFor(widget.kind, widget.name);
+  String get _path =>
+      GalleryLinks.pathFor(widget.kind, widget.name, id: widget.id);
 
   Future<void> _send() async {
     final t = context.t;
