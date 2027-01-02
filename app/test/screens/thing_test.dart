@@ -112,4 +112,51 @@ void main() {
     await settle(tester);
     expect(await photos(), 1);
   });
+
+  testWidgets('a tap beside a dialog asks before the text goes away', (
+    tester,
+  ) async {
+    final (app, _) = await open(tester);
+    Future<void> beside() async {
+      await tester.tapAt(const Offset(8, 8));
+      await settle(tester);
+    }
+
+    /// Changes one dialog, and answers the question with both answers.
+    Future<void> check(Finder open, Finder text, String typed) async {
+      await tap(tester, open);
+      await write(tester, text, typed);
+      await beside();
+      expect(find.text(t.discardTitle), findsOneWidget, reason: typed);
+      await tap(tester, find.text(t.keepEditing));
+      expect(
+        tester.widget<TextField>(text).controller!.text,
+        typed,
+        reason: typed,
+      );
+      await beside();
+      await tap(tester, find.text(t.discard));
+      await settle(tester);
+      expect(find.byType(AlertDialog), findsNothing, reason: typed);
+    }
+
+    await check(find.text('Ada'), field('Maker'), 'Bo');
+    await check(find.text(t.pricePaid), field(t.amount), '12');
+    await check(find.text(t.recordValue), field(t.valueSource), 'A shop');
+    final inDialog = find.descendant(
+      of: find.byType(AlertDialog).first,
+      matching: find.byType(TextField),
+    );
+    await check(find.text('Old'), inDialog, 'A long note');
+
+    // No question without a change, and no question after Cancel.
+    await tap(tester, find.text('Old'));
+    await beside();
+    expect(find.byType(AlertDialog), findsNothing);
+    await tap(tester, find.text('Old'));
+    await write(tester, inDialog, 'New');
+    await tap(tester, find.text(t.cancel));
+    expect(find.byType(AlertDialog), findsNothing);
+    expect((await app.db.select(app.db.copies).getSingle()).notes, 'Old');
+  });
 }

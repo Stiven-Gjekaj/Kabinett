@@ -677,37 +677,41 @@ class _FieldDialogState extends State<_FieldDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.field.label),
-    content: SizedBox(
-      width: 440,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.only(top: 8),
-        child: FieldEditor(
-          field: widget.field,
-          value: _value,
-          problem: _problem,
-          autofocus: true,
-          collectionId: widget.collectionId,
-          onCopy: widget.onCopy,
-          onSubmitted: _save,
-          onChanged: (value, problem) => setState(() {
-            _value = value;
-            _problem = problem;
-          }),
+  Widget build(BuildContext context) => KeepsText(
+    changed:
+        _problem != null || displayText(_value) != displayText(widget.value),
+    child: AlertDialog(
+      title: Text(widget.field.label),
+      content: SizedBox(
+        width: 440,
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.only(top: 8),
+          child: FieldEditor(
+            field: widget.field,
+            value: _value,
+            problem: _problem,
+            autofocus: true,
+            collectionId: widget.collectionId,
+            onCopy: widget.onCopy,
+            onSubmitted: _save,
+            onChanged: (value, problem) => setState(() {
+              _value = value;
+              _problem = problem;
+            }),
+          ),
         ),
       ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(context.t.cancel),
+        ),
+        FilledButton(
+          onPressed: _canSave ? _save : null,
+          child: Text(context.t.save),
+        ),
+      ],
     ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: Text(context.t.cancel),
-      ),
-      FilledButton(
-        onPressed: _canSave ? _save : null,
-        child: Text(context.t.save),
-      ),
-    ],
   );
 }
 
@@ -735,34 +739,37 @@ class _MoneyDialogState extends State<_MoneyDialog> {
   String? _problem;
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.title),
-    content: SizedBox(
-      width: 360,
-      child: Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: MoneyField(
-          label: context.t.amount,
-          value: widget.value,
-          autofocus: true,
-          onChanged: (money, problem) => setState(() {
-            _money = money;
-            _problem = problem;
-          }),
+  Widget build(BuildContext context) => KeepsText(
+    changed: _problem != null || _money != widget.value,
+    child: AlertDialog(
+      title: Text(widget.title),
+      content: SizedBox(
+        width: 360,
+        child: Padding(
+          padding: const EdgeInsets.only(top: 8),
+          child: MoneyField(
+            label: context.t.amount,
+            value: widget.value,
+            autofocus: true,
+            onChanged: (money, problem) => setState(() {
+              _money = money;
+              _problem = problem;
+            }),
+          ),
         ),
       ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(context.t.cancel),
+        ),
+        FilledButton(
+          onPressed: _problem != null
+              ? null
+              : () => Navigator.pop(context, (_money,)),
+          child: Text(context.t.save),
+        ),
+      ],
     ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: Text(context.t.cancel),
-      ),
-      FilledButton(
-        onPressed: _problem != null
-            ? null
-            : () => Navigator.pop(context, (_money,)),
-        child: Text(context.t.save),
-      ),
-    ],
   );
 }

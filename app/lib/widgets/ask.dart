@@ -63,6 +63,31 @@ Future<bool> confirm(
     ) ??
     false;
 
+/// Keeps a dialog open after a tap beside it or after Back, until the user says
+/// that the text can go. The button "Cancel" closes it at once.
+class KeepsText extends StatelessWidget {
+  const KeepsText({super.key, required this.changed, required this.child});
+  final bool changed;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: !changed,
+    onPopInvokedWithResult: (popped, _) async {
+      if (popped) return;
+      final t = context.t;
+      final yes = await confirm(
+        context,
+        title: t.discardTitle,
+        yes: t.discard,
+        no: t.keepEditing,
+      );
+      if (yes && context.mounted) Navigator.pop(context);
+    },
+    child: child,
+  );
+}
+
 /// Asks for one line of text. Gives null if the user stops.
 Future<String?> askText(
   BuildContext context, {
@@ -147,70 +172,73 @@ class _TextDialogState extends State<_TextDialog> {
   }
 
   @override
-  Widget build(BuildContext context) => AlertDialog(
-    title: Text(widget.title),
-    content: SizedBox(
-      width: 440,
-      child: SingleChildScrollView(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const SizedBox(height: 8),
-            TextField(
-              controller: _text,
-              autofocus: true,
-              obscureText: widget.secret,
-              autocorrect: !widget.secret,
-              enableSuggestions: !widget.secret,
-              minLines: widget.lines,
-              maxLines: widget.lines == 1 ? 1 : 12,
-              onChanged: (_) => setState(() => _problem = null),
-              onSubmitted: widget.lines == 1 ? (_) => _done() : null,
-              decoration: InputDecoration(
-                labelText: widget.label.isEmpty ? null : widget.label,
-                helperText: widget.help,
-                helperMaxLines: 6,
-                errorText: _problem,
-                errorMaxLines: 4,
-              ),
-            ),
-            if (widget.suggestions.isNotEmpty) ...[
+  Widget build(BuildContext context) => KeepsText(
+    changed: _text.text != widget.initial,
+    child: AlertDialog(
+      title: Text(widget.title),
+      content: SizedBox(
+        width: 440,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
               const SizedBox(height: 8),
-              Wrap(
-                spacing: 6,
-                children: [
-                  for (final each
-                      in widget.suggestions
-                          .where(
-                            (s) =>
-                                foldText(s).contains(foldText(_text.text)) &&
-                                s != _text.text,
-                          )
-                          .take(8))
-                    ActionChip(
-                      label: Text(each),
-                      onPressed: () => setState(() => _text.text = each),
-                    ),
-                ],
+              TextField(
+                controller: _text,
+                autofocus: true,
+                obscureText: widget.secret,
+                autocorrect: !widget.secret,
+                enableSuggestions: !widget.secret,
+                minLines: widget.lines,
+                maxLines: widget.lines == 1 ? 1 : 12,
+                onChanged: (_) => setState(() => _problem = null),
+                onSubmitted: widget.lines == 1 ? (_) => _done() : null,
+                decoration: InputDecoration(
+                  labelText: widget.label.isEmpty ? null : widget.label,
+                  helperText: widget.help,
+                  helperMaxLines: 6,
+                  errorText: _problem,
+                  errorMaxLines: 4,
+                ),
               ),
+              if (widget.suggestions.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  children: [
+                    for (final each
+                        in widget.suggestions
+                            .where(
+                              (s) =>
+                                  foldText(s).contains(foldText(_text.text)) &&
+                                  s != _text.text,
+                            )
+                            .take(8))
+                      ActionChip(
+                        label: Text(each),
+                        onPressed: () => setState(() => _text.text = each),
+                      ),
+                  ],
+                ),
+              ],
             ],
-          ],
+          ),
         ),
       ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: Text(context.t.cancel),
+        ),
+        FilledButton(
+          onPressed: _text.text.trim().isEmpty && !widget.mayBeEmpty
+              ? null
+              : _done,
+          child: Text(widget.yes ?? context.t.save),
+        ),
+      ],
     ),
-    actions: [
-      TextButton(
-        onPressed: () => Navigator.pop(context),
-        child: Text(context.t.cancel),
-      ),
-      FilledButton(
-        onPressed: _text.text.trim().isEmpty && !widget.mayBeEmpty
-            ? null
-            : _done,
-        child: Text(widget.yes ?? context.t.save),
-      ),
-    ],
   );
 }
 

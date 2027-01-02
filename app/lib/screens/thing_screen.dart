@@ -882,6 +882,7 @@ class _ValueDialog extends StatefulWidget {
 
 class _ValueDialogState extends State<_ValueDialog> {
   Money? _money;
+  String? _problem;
   String _date = today();
   final _source = TextEditingController();
 
@@ -894,60 +895,67 @@ class _ValueDialogState extends State<_ValueDialog> {
   @override
   Widget build(BuildContext context) {
     final t = context.t;
-    return AlertDialog(
-      title: Text(t.recordValue),
-      content: SizedBox(
-        width: 400,
-        child: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const SizedBox(height: 8),
-              MoneyField(
-                label: t.value,
-                value: null,
-                autofocus: true,
-                onChanged: (money, _) => setState(() => _money = money),
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                controller: _source,
-                decoration: InputDecoration(
-                  labelText: t.valueSource,
-                  helperText: t.valueSourceHelp,
-                  helperMaxLines: 2,
+    return KeepsText(
+      changed: _money != null || _problem != null || _source.text.isNotEmpty,
+      child: AlertDialog(
+        title: Text(t.recordValue),
+        content: SizedBox(
+          width: 400,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const SizedBox(height: 8),
+                MoneyField(
+                  label: t.value,
+                  value: null,
+                  autofocus: true,
+                  onChanged: (money, problem) => setState(() {
+                    _money = money;
+                    _problem = problem;
+                  }),
                 ),
-              ),
-              const SizedBox(height: 8),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.calendar_today_outlined),
-                title: Text(_date),
-                onTap: () async {
-                  final date = await askDate(context, initial: _date);
-                  if (date != null) setState(() => _date = date);
-                },
-              ),
-            ],
+                const SizedBox(height: 16),
+                TextField(
+                  controller: _source,
+                  onChanged: (_) => setState(() {}),
+                  decoration: InputDecoration(
+                    labelText: t.valueSource,
+                    helperText: t.valueSourceHelp,
+                    helperMaxLines: 2,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                ListTile(
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.calendar_today_outlined),
+                  title: Text(_date),
+                  onTap: () async {
+                    final date = await askDate(context, initial: _date);
+                    if (date != null) setState(() => _date = date);
+                  },
+                ),
+              ],
+            ),
           ),
         ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(t.cancel),
+          ),
+          FilledButton(
+            onPressed: _money == null
+                ? null
+                : () => Navigator.pop(context, (
+                    _money!,
+                    _date,
+                    _source.text.trim(),
+                  )),
+            child: Text(t.save),
+          ),
+        ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(t.cancel),
-        ),
-        FilledButton(
-          onPressed: _money == null
-              ? null
-              : () => Navigator.pop(context, (
-                  _money!,
-                  _date,
-                  _source.text.trim(),
-                )),
-          child: Text(t.save),
-        ),
-      ],
     );
   }
 }
