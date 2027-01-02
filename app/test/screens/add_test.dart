@@ -144,4 +144,18 @@ void main() {
     await back(tester);
     expect(find.text(t.discardTitle), findsNothing);
   });
+
+  testWidgets('a wrong price does not stop an item that the user wants', (
+    tester,
+  ) async {
+    final (app, _) = await form(tester);
+    await write(tester, field('Name *'), 'Lamp');
+    await write(tester, field(t.pricePaid), 'about 20');
+    await write(tester, field(t.acquired), 'last year');
+    await tap(tester, find.text(t.iWantIt));
+    await tap(tester, find.text(t.save));
+    await settle(tester);
+    final thing = await app.db.select(app.db.things).getSingle();
+    expect((thing.title, thing.wanted), ('Lamp', true));
+  });
 }

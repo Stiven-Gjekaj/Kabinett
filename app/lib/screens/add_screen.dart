@@ -457,6 +457,16 @@ class _FormState extends State<_Form> {
     await _fill(found, guess: true);
   }
 
+  /// A wanted item has no copy, so a wrong text in the facts of the copy goes
+  /// away with the fields.
+  void _forgetCopyProblems() {
+    _paidProblem = null;
+    _problems.remove('*acquired');
+    for (final field in _type.copyFields) {
+      _problems.remove(field.key);
+    }
+  }
+
   Future<bool> _check() async {
     final t = context.t;
     final problems = <String, String>{
@@ -560,6 +570,7 @@ class _FormState extends State<_Form> {
       _copies = 1;
       _notes = '';
       _paid = null;
+      _paidProblem = null;
       _round++;
       _changed = false;
     });
@@ -822,7 +833,10 @@ class _FormState extends State<_Form> {
             ButtonSegment(value: true, label: Text(t.iWantIt)),
           ],
           selected: {_wanted},
-          onSelectionChanged: (now) => _edit(() => _wanted = now.single),
+          onSelectionChanged: (now) => _edit(() {
+            _wanted = now.single;
+            if (_wanted) _forgetCopyProblems();
+          }),
         ),
       ),
       if (!_wanted) ...[
