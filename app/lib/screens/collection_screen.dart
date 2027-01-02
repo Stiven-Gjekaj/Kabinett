@@ -150,9 +150,10 @@ class _CollectionState extends State<_Collection> {
       yes: t.delete,
     );
     if (!yes || !mounted) return;
-    final navigator = Navigator.of(context);
-    await store.write([Edit.delete(RecordKind.collection, _id)]);
-    if (navigator.canPop()) navigator.pop();
+    await leaveAnd(
+      context,
+      (_) => store.write([Edit.delete(RecordKind.collection, _id)]),
+    );
   }
 
   Future<void> _views() async {

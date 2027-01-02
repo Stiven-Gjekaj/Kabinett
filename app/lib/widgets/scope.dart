@@ -60,8 +60,15 @@ class _LiveState<T> extends State<Live<T>> {
     stream: _stream,
     builder: (context, state) {
       if (state.hasError) return Center(child: Text('${state.error}'));
-      if (!state.hasData) return widget.waiting ?? const SizedBox.shrink();
-      return widget.builder(context, state.data as T);
+      final data = state.data;
+      // Null can be an answer: the record is gone.
+      final answered =
+          data != null ||
+          state.connectionState == ConnectionState.active ||
+          state.connectionState == ConnectionState.done;
+      return answered && data is T
+          ? widget.builder(context, data)
+          : widget.waiting ?? const SizedBox.shrink();
     },
   );
 }

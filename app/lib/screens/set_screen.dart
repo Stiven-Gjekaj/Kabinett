@@ -196,9 +196,11 @@ class _SetScreenState extends State<SetScreen> {
               text: t.deleteSetHelp,
               yes: t.delete,
             );
-            if (!yes) return;
-            await app.store.write([Edit.delete(RecordKind.set, set.id)]);
-            if (mounted) Navigator.pop(context);
+            if (!yes || !mounted) return;
+            await leaveAnd(
+              context,
+              (_) => app.store.write([Edit.delete(RecordKind.set, set.id)]),
+            );
           },
           t.delete,
           icon: Icons.delete_outline,

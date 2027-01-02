@@ -133,21 +133,23 @@ class _Thing extends StatelessWidget {
   Future<void> _delete(BuildContext context) async {
     final t = context.t;
     final store = context.app.store;
-    final messenger = context;
-    await store.write([Edit.delete(RecordKind.thing, _id)]);
-    if (!messenger.mounted) return;
-    tell(
-      messenger,
-      t.movedToTrash,
-      action: t.undo,
-      onAction: () =>
-          unawaited(store.write([Edit.restore(RecordKind.thing, _id)])),
-    );
-    if (onClose != null) {
-      onClose!();
-    } else {
-      await Navigator.of(messenger).maybePop();
+    Future<void> delete(BuildContext context) async {
+      await store.write([Edit.delete(RecordKind.thing, _id)]);
+      if (!context.mounted) return;
+      tell(
+        context,
+        t.movedToTrash,
+        action: t.undo,
+        onAction: () =>
+            unawaited(store.write([Edit.restore(RecordKind.thing, _id)])),
+      );
     }
+
+    final onClose = this.onClose;
+    if (onClose == null) return leaveAnd(context, delete);
+    final below = Navigator.of(context).context;
+    onClose();
+    await tryTo(below, () => delete(below));
   }
 
   Future<void> _editField(BuildContext context, FieldDef field) async {

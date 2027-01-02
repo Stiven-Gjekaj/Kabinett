@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../screens/collection_screen.dart';
+import '../screens/home_screen.dart';
 import '../screens/thing_screen.dart';
+import 'ask.dart';
 
 /// A list that shows the details of an item next to it.
 class DetailHost extends InheritedWidget {
@@ -89,6 +93,36 @@ class PlaceObserver extends NavigatorObserver {
     if (at >= 0 && newRoute != null) _routes[at] = newRoute;
     onChange();
   }
+}
+
+/// Closes the page of a record and then runs [work], which deletes it.
+///
+/// The page must go first. If not, it tells the user for a moment that the
+/// record is gone. Home comes if no page is below this one.
+Future<void> leaveAnd(
+  BuildContext context,
+  Future<void> Function(BuildContext context) work,
+) async {
+  final navigator = Navigator.of(context);
+  final route = ModalRoute.of(context);
+  if (navigator.canPop()) {
+    navigator.pop();
+    await route?.completed;
+  } else {
+    unawaited(
+      navigator.pushReplacement<void, void>(
+        PageRouteBuilder(
+          settings: const RouteSettings(name: 'home'),
+          pageBuilder: (_, _, _) => const HomeScreen(),
+          transitionDuration: Duration.zero,
+        ),
+      ),
+    );
+    await WidgetsBinding.instance.endOfFrame;
+  }
+  final below = navigator.context;
+  if (!below.mounted) return;
+  await tryTo(below, () => work(below));
 }
 
 /// Opens a task that covers the full window, for example a form.
