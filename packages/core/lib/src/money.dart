@@ -58,12 +58,15 @@ Money? parseMoney(String typed, String currency) {
     final after = number.length - mark - 1;
     final isRepeated = number[mark].allMatches(number).length > 1;
     final other = number[mark] == '.' ? ',' : '.';
-    if (!isRepeated && (after != 3 || digits == 3 || number.contains(other))) {
+    // A group of thousands cannot start with zero, so 0.500 is a half.
+    final isSmall = mark == 0 || number.startsWith('0');
+    if (!isRepeated &&
+        (after != 3 || digits == 3 || isSmall || number.contains(other))) {
       whole = number.substring(0, mark);
       part = number.substring(mark + 1);
     }
   }
-  if (!RegExp(r'^\d*$|^\d{1,3}(\.\d{3})+$|^\d{1,3}(,\d{3})+$')
+  if (!RegExp(r'^\d*$|^[1-9]\d{0,2}(\.\d{3})+$|^[1-9]\d{0,2}(,\d{3})+$')
       .hasMatch(whole)) {
     return null;
   }
