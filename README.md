@@ -100,7 +100,7 @@ A release has an APK only if it was made with the release key. The
 
 ## Status
 
-This is the first version. Make a backup, and tell us what does not work.
+Kabinett is new. Make a backup, and tell us what does not work.
 
 - Automatic runs use the real app on macOS, Windows, Linux, the iOS simulator,
   and the Android emulator. They make items, edit them, export, and restore.
