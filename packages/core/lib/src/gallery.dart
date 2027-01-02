@@ -6,6 +6,7 @@ import 'package:crypto/crypto.dart';
 import 'checklist.dart';
 import 'ids.dart';
 import 'reader.dart';
+import 'text.dart';
 import 'type_def.dart';
 
 const galleryFormatVersion = 1;
@@ -18,9 +19,14 @@ final _galleryPath = RegExp(
 
 /// Characters that hide or turn text, so that a reader sees something else.
 final _hidden = RegExp(
-  '[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f'
-  '\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\ufeff]',
+  '[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f-\u009f\u00ad\u061c\u180e'
+  '\u200b\u200e\u200f\u202a-\u202e\u2060-\u2069\u3164\ufeff'
+  '\u{e0000}-\u{e007f}]',
+  unicode: true,
 );
+
+/// Some languages and emoji need these characters that join or divide.
+final _joiner = RegExp('[\u200c\u200d]');
 
 enum GalleryKind {
   type('type', 'types'),
@@ -153,9 +159,17 @@ class GalleryIndex {
     }
     return GalleryIndex([
       for (final (i, raw) in reader.list('entries', max: 20000).indexed)
-        GalleryEntry.fromJson(raw, 'entries[$i]'),
+        if (!_isNewKind(raw)) GalleryEntry.fromJson(raw, 'entries[$i]'),
     ]);
   }
+
+  /// A later version of the gallery can have a kind that this app does not
+  /// know. The app then shows the other entries.
+  static bool _isNewKind(Object? raw) => switch (raw) {
+    {'kind': final String kind} when kind.isNotEmpty =>
+      GalleryKind.values.every((known) => known.id != kind),
+    _ => false,
+  };
 
   final List<GalleryEntry> entries;
 
@@ -415,8 +429,15 @@ SubmissionReport checkSubmission({
     final type = next._types[id];
     final list = next._checklists[id];
     final text = utf8.decode(after[path]!);
-    if (_hasHidden(jsonDecode(text))) {
+    final json = jsonDecode(text);
+    if (_has(_hidden, json)) {
       problem(path, 'The text has characters that a reader cannot see');
+    }
+    if (_has(_joiner, json)) {
+      report.changes.add(
+        'Look at the names in ${_oneLine(path)}. The text has characters that '
+        'join or divide letters, and a reader cannot see them',
+      );
     }
     final version = type?.version ?? list!.version;
     final before = old._types[id]?.version ?? old._checklists[id]?.version;
@@ -488,11 +509,11 @@ bool _same(Uint8List? a, Uint8List? b) {
   return true;
 }
 
-bool _hasHidden(Object? json) => switch (json) {
-  final String text => _hidden.hasMatch(text),
-  final List<Object?> list => list.any(_hasHidden),
+bool _has(RegExp signs, Object? json) => switch (json) {
+  final String text => signs.hasMatch(text),
+  final List<Object?> list => list.any((each) => _has(signs, each)),
   final Map<String, Object?> map => map.entries.any(
-    (e) => _hidden.hasMatch(e.key) || _hasHidden(e.value),
+    (e) => signs.hasMatch(e.key) || _has(signs, e.value),
   ),
   _ => false,
 };
@@ -521,14 +542,18 @@ class GalleryLinks {
 
   Uri get index => raw('index.json');
 
-  static String pathFor(GalleryKind kind, String name) {
-    var slug = name
-        .toLowerCase()
+  /// The path for a new file. Two names with no Latin letters can give the
+  /// same path, so such a path also holds the start of the [id].
+  static String pathFor(GalleryKind kind, String name, {required String id}) {
+    var slug = foldText(name)
         .replaceAll(RegExp('[^a-z0-9]+'), '-')
         .replaceAll(RegExp(r'^-+|-+$'), '');
     if (slug.length > 50) slug = slug.substring(0, 50);
     slug = slug.replaceAll(RegExp(r'-+$'), '');
-    return '${kind.folder}/${slug.isEmpty ? 'my-${kind.id}' : slug}.json';
+    if (!slug.contains(RegExp('[a-z]'))) {
+      slug = '${slug.isEmpty ? 'my-${kind.id}' : slug}-${id.substring(0, 8)}';
+    }
+    return '${kind.folder}/$slug.json';
   }
 
   /// The page that adds a file. When [content] is too long for an address,

@@ -11,7 +11,7 @@ import 'store.dart';
 import 'sync_channel.dart';
 
 const _batchRows = 2000;
-const _maxBatchText = 6 * 1024 * 1024;
+const _maxBatchBytes = 6 * 1024 * 1024;
 const _photoPart = 256 * 1024;
 const _maxAnswers = 16;
 
@@ -60,7 +60,8 @@ void checkHello(SyncMessage hello, Store store) {
   }
 }
 
-SyncMessage syncHello(Store store, String name) =>
+/// The first message. [peer] is the other device, as this device knows it.
+SyncMessage syncHello(Store store, String name, [PeerRow? peer]) =>
     SyncMessage(MessageKind.hello, {
       'mode': 'sync',
       'protocol': syncProtocol,
@@ -70,7 +71,69 @@ SyncMessage syncHello(Store store, String name) =>
       'database': store.databaseId,
       'last': store.lastSeq,
       'wall': store.clock.wallMillis,
+      // The first version does not send these two, and does not read them.
+      if (peer != null) 'have': peer.received,
+      if (peer?.database != null) 'of': peer!.database,
     });
+
+/// The largest number of bytes that [json] needs in a message before the
+/// compression. The other device counts these bytes, and not the letters.
+int jsonBytes(Object? json) => switch (json) {
+  final String text => text.codeUnits.fold(
+    3,
+    (sum, unit) =>
+        sum +
+        switch (unit) {
+          0x22 || 0x5c => 2,
+          < 0x20 => 6,
+          < 0x80 => 1,
+          < 0x800 => 2,
+          // Half of a pair without the other half becomes an escape.
+          >= 0xd800 && < 0xe000 => 6,
+          _ => 3,
+        },
+  ),
+  final List<Object?> list => list.fold(
+    2,
+    (sum, each) => sum + 1 + jsonBytes(each),
+  ),
+  final Map<String, Object?> map => map.entries.fold(
+    2,
+    (sum, each) => sum + 2 + jsonBytes(each.key) + jsonBytes(each.value),
+  ),
+  _ => '$json'.length,
+};
+
+/// What this device remembers about a linked device, next to its row.
+///
+/// - `given` is the last row that this device sent to it. If the other device
+///   has a later row, then the database of this device is an old copy.
+/// - `whole` is there while this device needs all rows of the other device,
+///   also the rows that it sent itself at a time before.
+class PeerNotes {
+  PeerNotes(this.db, this.peer);
+  final KabinettDatabase db;
+  final String peer;
+
+  Future<String?> _read(String name) async => (await (db.select(
+    db.meta,
+  )..where((m) => m.name.equals('$name:$peer'))).getSingleOrNull())?.value;
+
+  Future<void> _write(String name, String? value) => value == null
+      ? (db.delete(db.meta)..where((m) => m.name.equals('$name:$peer'))).go()
+      : db
+            .into(db.meta)
+            .insertOnConflictUpdate(
+              MetaCompanion.insert(name: '$name:$peer', value: value),
+            );
+
+  Future<int?> given() async => int.tryParse(await _read('given') ?? '');
+  Future<void> setGiven(int? row) => _write('given', row?.toString());
+
+  Future<bool> needsWhole() async => await _read('whole') != null;
+  Future<void> setNeedsWhole(bool value) =>
+      _write('whole', value ? 'yes' : null);
+}
 
 /// One connection with a linked device, after both sides said hello.
 class SyncSession {
@@ -111,6 +174,19 @@ class SyncSession {
   Completer<void> _wake = Completer();
   bool _dirty = true;
   int _received = 0;
+  late final _notes = PeerNotes(store.db, peer);
+
+  /// The last row that this device sent to the other one at any time.
+  int? _given;
+
+  /// The next pull must also give the rows that came from this device.
+  bool _whole = false;
+
+  /// This database is an old copy, and the other device does not know it yet.
+  bool _isOldCopy = false;
+
+  /// The other device said that its database is an old copy.
+  bool _startedAgain = false;
 
   /// The last row of this device that the other device has.
   int _sent = 0;
@@ -198,9 +274,22 @@ class SyncSession {
     final isSame =
         row.database == database && row.received <= hello.integer('last');
     _received = isSame ? row.received : 0;
-    await (db.update(db.peers)..where((p) => p.device.equals(peer))).write(
-      PeersCompanion(database: Value(database), received: Value(_received)),
-    );
+    _given = await _notes.given();
+    _whole = await _notes.needsWhole();
+    final have = hello.json['have'];
+    if (have is int &&
+        hello.text('of') == store.databaseId &&
+        have > (_given ?? store.lastSeq)) {
+      // The other device has rows that this database never saw.
+      _isOldCopy = _whole = true;
+      _received = 0;
+    }
+    await db.transaction(() async {
+      if (_isOldCopy) await _notes.setNeedsWhole(true);
+      await (db.update(db.peers)..where((p) => p.device.equals(peer))).write(
+        PeersCompanion(database: Value(database), received: Value(_received)),
+      );
+    });
   }
 
   // -------------------------------------------------------------------------
@@ -214,7 +303,8 @@ class SyncSession {
       _alive.reset();
       switch (message.kind) {
         case MessageKind.pull:
-          _answer(() => _answerPull(message.integer('after')));
+          final isWhole = message.json['all'] == true;
+          _answer(() => _answerPull(message.integer('after'), isWhole));
         case MessageKind.want:
           _answer(() => _answerWant(message));
         case MessageKind.batch:
@@ -258,12 +348,30 @@ class SyncSession {
     });
   }
 
-  Future<void> _answerPull(int after) async {
+  Future<void> _answerPull(int after, bool isWhole) async {
+    final mustStartAgain = _isOldCopy && after > 0;
+    _isOldCopy = false;
+    if (mustStartAgain) {
+      // The numbers of this database have a different meaning now.
+      await channel.send(
+        SyncMessage(MessageKind.batch, {
+          'records': const <Object?>[],
+          'purges': const <Object?>[],
+          'last': after,
+          'again': true,
+        }),
+      );
+      return;
+    }
     // The number of a pull is the last row that the other device saved.
     _sent = after;
     var limit = _batchRows;
     while (true) {
-      final rows = await store.readSince(after, exceptFrom: peer, limit: limit);
+      final rows = await store.readSince(
+        after,
+        exceptFrom: isWhole ? null : peer,
+        limit: limit,
+      );
       final json = {
         'records': [for (final patch in rows.patches) patchToJson(patch)],
         'purges': [
@@ -271,27 +379,21 @@ class SyncSession {
         ],
         'last': rows.last,
       };
-      if (limit > 1 && _size(json) > _maxBatchText) {
+      if (limit > 1 && jsonBytes(json) > _maxBatchBytes) {
         limit ~/= 4;
         if (limit < 1) limit = 1;
         continue;
       }
       if (rows.last == after) _sent = store.lastSeq;
+      // This goes to the disk before the rows go out.
+      if (rows.last > (_given ?? -1)) {
+        await _notes.setGiven(_given = rows.last);
+      }
       await channel.send(SyncMessage(MessageKind.batch, json));
       _report();
       return;
     }
   }
-
-  static int _size(Object? json) => switch (json) {
-    final String text => text.length + 3,
-    final List<Object?> list => list.fold(2, (sum, each) => sum + _size(each)),
-    final Map<String, Object?> map => map.entries.fold(
-      2,
-      (sum, each) => sum + each.key.length + 4 + _size(each.value),
-    ),
-    _ => 8,
-  };
 
   Future<void> _answerWant(SyncMessage message) async {
     final hash = message.text('hash') ?? '';
@@ -338,10 +440,28 @@ class SyncSession {
   Future<void> _pullAll() async {
     while (true) {
       final waiting = _batch = Completer();
-      await channel.send(SyncMessage(MessageKind.pull, {'after': _received}));
+      await channel.send(
+        SyncMessage(MessageKind.pull, {
+          'after': _received,
+          if (_whole) 'all': true,
+        }),
+      );
       final message = await waiting.future;
+      if (message.json['again'] == true) {
+        if (_startedAgain) throw const SyncException(SyncStop.damaged, 'again');
+        _startedAgain = true;
+        final db = store.db;
+        await (db.update(db.peers)..where((p) => p.device.equals(peer))).write(
+          const PeersCompanion(received: Value(0)),
+        );
+        _received = 0;
+        continue;
+      }
       final last = message.integer('last');
-      if (last == _received) break;
+      if (last == _received) {
+        if (_whole) await _notes.setNeedsWhole(_whole = false);
+        break;
+      }
       if (last < _received) throw const SyncException(SyncStop.damaged, 'last');
       final records = message.json['records'];
       final purges = message.json['purges'];

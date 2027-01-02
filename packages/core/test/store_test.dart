@@ -521,6 +521,34 @@ void main() {
       expect(seqs.data['n'], seqs.data['d']);
       await c.close();
     });
+
+    test(
+      'a repair keeps the order with stamps that are a little early',
+      () async {
+        // The first edits are 5 minutes early, and the delete is 35 minutes early.
+        final clock = TestWall(DateTime.utc(2026, 12, 29, 13));
+        final c = await openStore(clock);
+        addTearDown(c.close);
+        final collection = await addCollection(c);
+        final edited = await addThing(c, collection, {'name': 'First'});
+        final deleted = await addThing(c, collection, {'name': 'Gone'});
+        clock.advance(const Duration(minutes: 30));
+        await c.write([Edit.delete(RecordKind.thing, deleted)]);
+        clock.now = DateTime.utc(2026, 12, 29, 12, 55);
+        expect(await c.repairFutureStamps(), greaterThan(0));
+        expect(c.clock.isAhead, isFalse);
+        await c.write([
+          Edit(RecordKind.thing, edited, {'v:name': 'Edited'}),
+        ]);
+        expect((await thingRow(c, edited))!.title, 'Edited');
+
+        final other = await openStore(clock);
+        addTearDown(other.close);
+        await pass(c, other);
+        expect((await thingRow(other, edited))!.title, 'Edited');
+        expect((await thingRow(other, deleted))!.alive, isFalse);
+      },
+    );
   });
 
   test('a preview changes nothing', () async {

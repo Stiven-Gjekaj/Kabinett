@@ -11,6 +11,7 @@ class GalleryClient {
 
   final LookupTransport transport;
   final File _copy;
+  static const _maxRedirects = 3;
   static const links = GalleryLinks(galleryRepository);
 
   /// The index from the last visit. It works offline.
@@ -29,18 +30,35 @@ class GalleryClient {
     return index;
   }
 
-  Future<List<int>> _read(Uri uri, int maxBytes) async {
-    final response = await transport.send(
-      LookupRequest(uri),
-      maxBytes: maxBytes,
+  Future<List<int>> _read(Uri start, int maxBytes) async {
+    var uri = start;
+    for (var hop = 0; hop <= _maxRedirects; hop++) {
+      // The transport also refuses each name that points to a private address.
+      if (!uri.isScheme('https') ||
+          hop > 0 && (uri.userInfo.isNotEmpty || !isPublicHostName(uri.host))) {
+        throw LookupException(LookupProblem.refused, '$uri');
+      }
+      final response = await transport.send(
+        LookupRequest(uri),
+        maxBytes: maxBytes,
+      );
+      final status = response.status;
+      if (status == 200) return response.body;
+      final next = Uri.tryParse(response.headers['location'] ?? '');
+      if (status >= 300 && status < 400 && next != null) {
+        uri = uri.resolveUri(next);
+        continue;
+      }
+      throw LookupException(switch (status) {
+        404 => LookupProblem.notFound,
+        429 || 503 => LookupProblem.busy,
+        _ => LookupProblem.badAnswer,
+      }, 'The answer was $status');
+    }
+    throw const LookupException(
+      LookupProblem.badAnswer,
+      'The link goes to too many other links',
     );
-    if (response.status == 404) {
-      throw const LookupException(LookupProblem.notFound);
-    }
-    if (response.status != 200) {
-      throw const LookupException(LookupProblem.offline);
-    }
-    return response.body;
   }
 
   /// Downloads a file and compares it with the index.

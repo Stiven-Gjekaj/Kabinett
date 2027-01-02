@@ -494,6 +494,9 @@ class Library {
     return setId;
   }
 
+  /// The id of the checklist that [checklistOf] makes from a set.
+  static String checklistIdOf(String setId) => derivedId([setId, 'checklist']);
+
   /// Makes a checklist file from a set. It holds nothing that the user owns.
   Future<Checklist> checklistOf(
     String setId, {
@@ -512,7 +515,7 @@ class Library {
         if (!field.isCalculated) field.key,
     };
     return Checklist(
-      id: derivedId([setId, 'checklist']),
+      id: checklistIdOf(setId),
       version: version,
       name: name ?? set.name,
       author: author,

@@ -100,6 +100,30 @@ void main() {
     expect(found.last.image, isNull);
   });
 
+  test('A result has no very long name, id, or number', () async {
+    final type = typeWith({
+      'search': {...search, 'variant': 'var'},
+    });
+    final long = 'x' * 100000;
+    final found = await LookupClient(
+      SavedTransport({
+        'https://api.example.com/cards?q=x': {
+          'data': [
+            {'id': long, 'name': long, 'no': long, 'var': long},
+            {'name': long},
+          ],
+        },
+      }),
+    ).search(type, 'x');
+    expect(found, hasLength(2));
+    for (final one in found) {
+      expect(one.name, hasLength(300));
+      expect(one.id, hasLength(300));
+    }
+    expect(found.first.number, hasLength(300));
+    expect(found.first.variant, hasLength(300));
+  });
+
   test('Each error of a source has its own kind', () async {
     final type = typeWith({'search': search});
     Future<void> check(Object? answer, LookupProblem kind) => expectLater(
@@ -354,6 +378,33 @@ void main() {
       ).sets(type),
       problem(LookupProblem.refused),
     );
+  });
+
+  test('A set with many pages is complete, or it is an error', () async {
+    final type = typeWith({
+      'sets': {
+        'url': 'https://api.example.com/sets',
+        'items': 'data',
+        'next': 'next',
+        'id': 'id',
+        'name': 'name',
+      },
+    });
+    Future<List<LookupSet>> read(int pages) => LookupClient(
+      SavedTransport({
+        for (var i = 1; i <= pages; i++)
+          'https://api.example.com/sets${i == 1 ? '' : '/$i'}': {
+            'data': [
+              {'id': '$i', 'name': 'Set $i'},
+            ],
+            if (i < pages) 'next': 'https://api.example.com/sets/${i + 1}',
+          },
+      }),
+      wait: (_) async {},
+    ).sets(type);
+    expect(await read(80), hasLength(80));
+    expect(await read(200), hasLength(200));
+    await expectLater(read(201), problem(LookupProblem.badAnswer));
   });
 
   test('A value rule replaces, joins, and shortens', () async {

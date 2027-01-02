@@ -15,6 +15,10 @@ const syncProtocol = 1;
 const syncDataVersion = 1;
 
 const maxSyncMessage = 16 * 1024 * 1024;
+
+/// The limit of a message that says hello, links two devices, or refuses. Such
+/// a message has less than 1 KB in each version.
+const maxFirstMessage = 16 * 1024;
 const _handshakeTime = Duration(seconds: 10);
 final _prologue = utf8.encode('Kabinett sync 1');
 
@@ -25,6 +29,9 @@ enum SyncStop {
 
   /// The user removed this device on another device.
   removed,
+
+  /// The user removed the other device, here or on a linked device.
+  removedHere,
 
   /// This app is too old for the other device.
   updateThis,
@@ -73,13 +80,25 @@ abstract interface class ByteLink {
 }
 
 class SocketLink implements ByteLink {
-  SocketLink(this.socket) {
+  SocketLink(this.socket) : from = _from(socket) {
     socket.setOption(SocketOption.tcpNoDelay, true);
     // An error of the write side also comes out of the read side.
     unawaited(socket.done.then((_) {}, onError: (_) {}));
   }
 
   final Socket socket;
+
+  /// The address of the other side.
+  final String from;
+
+  static String _from(Socket socket) {
+    try {
+      return socket.remoteAddress.address;
+    } on SocketException {
+      // The other side is gone.
+      return '';
+    }
+  }
 
   @override
   Stream<Uint8List> get input => socket;
@@ -129,7 +148,11 @@ class SyncMessage {
       ..setAll(9 + head.length, body);
   }
 
-  factory SyncMessage.decode(int kind, Uint8List content) {
+  factory SyncMessage.decode(
+    int kind,
+    Uint8List content, {
+    int limit = maxSyncMessage,
+  }) {
     if (kind >= MessageKind.values.length || content.length < 4) {
       throw const SyncException(SyncStop.damaged, 'message');
     }
@@ -139,9 +162,9 @@ class SyncMessage {
     }
     try {
       final text = utf8.decode(
-        _unpack(Uint8List.sublistView(content, 4, 4 + head)),
+        _unpack(Uint8List.sublistView(content, 4, 4 + head), limit),
       );
-      final json = decodeUntrusted(text, maxBytes: maxSyncMessage);
+      final json = decodeUntrusted(text, maxBytes: limit);
       return SyncMessage(
         MessageKind.values[kind],
         json! as Map<String, Object?>,
@@ -168,9 +191,9 @@ class SyncMessage {
   }
 }
 
-Uint8List _unpack(Uint8List packed) {
+Uint8List _unpack(Uint8List packed, int limit) {
   final out = BytesBuilder(copy: false);
-  final sink = gzip.decoder.startChunkedConversion(_Limited(out));
+  final sink = gzip.decoder.startChunkedConversion(_Limited(out, limit));
   const step = 1 << 14;
   for (var at = 0; at < packed.length; at += step) {
     final end = at + step < packed.length ? at + step : packed.length;
@@ -181,12 +204,13 @@ Uint8List _unpack(Uint8List packed) {
 }
 
 class _Limited implements Sink<List<int>> {
-  _Limited(this.out);
+  _Limited(this.out, this.limit);
   final BytesBuilder out;
+  final int limit;
 
   @override
   void add(List<int> data) {
-    if (out.length + data.length > maxSyncMessage) {
+    if (out.length + data.length > limit) {
       throw const SyncException(SyncStop.damaged, 'size');
     }
     out.add(data);
@@ -350,14 +374,16 @@ class SyncChannel {
   }
 
   /// Reads the next message. Gives null when the other side closed.
-  Future<SyncMessage?> receive() async {
+  ///
+  /// A message has at most [limit] bytes, packed and also unpacked.
+  Future<SyncMessage?> receive({int limit = maxSyncMessage}) async {
     try {
       final first = await _readOrEnd(_intake);
       if (first == null) return null;
       var data = _noise.open(first);
       if (data.length < 5) throw const SyncException(SyncStop.damaged, 'head');
       final size = ByteData.sublistView(data).getUint32(1);
-      if (size > maxSyncMessage) {
+      if (size > limit) {
         throw const SyncException(SyncStop.damaged, 'size');
       }
       if (data.length < 5 + size) {
@@ -372,7 +398,11 @@ class SyncChannel {
       if (data.length != 5 + size) {
         throw const SyncException(SyncStop.damaged, 'length');
       }
-      return SyncMessage.decode(data[0], Uint8List.sublistView(data, 5));
+      return SyncMessage.decode(
+        data[0],
+        Uint8List.sublistView(data, 5),
+        limit: limit,
+      );
     } on Object catch (error) {
       close();
       throw asSyncException(error);
@@ -380,13 +410,15 @@ class SyncChannel {
   }
 
   /// Reads the next message. It must have the kind [kind].
+  ///
+  /// The message must be small, because the two devices still say hello.
   Future<SyncMessage> expect(
     MessageKind kind, {
     Duration within = _handshakeTime,
   }) async {
     final timer = Timer(within, close);
     try {
-      final message = await receive();
+      final message = await receive(limit: maxFirstMessage);
       if (message == null) throw const SyncException(SyncStop.lost);
       if (message.kind == MessageKind.refuse) throw refusal(message);
       if (message.kind != kind) {
@@ -401,7 +433,9 @@ class SyncChannel {
   /// Tells the reason to the other side, and closes.
   Future<void> refuse(SyncStop stop) async {
     try {
-      await send(SyncMessage(MessageKind.refuse, {'reason': stop.name}));
+      // The other side reads the reason as a text about itself.
+      final reason = stop == SyncStop.removedHere ? SyncStop.removed : stop;
+      await send(SyncMessage(MessageKind.refuse, {'reason': reason.name}));
       // Give the message time to arrive before the socket goes away.
       await Future<void>.delayed(const Duration(milliseconds: 100));
     } on SyncException {
@@ -416,6 +450,7 @@ class SyncChannel {
         // The other side speaks about itself.
         SyncStop.updateThis => SyncStop.updateOther,
         SyncStop.updateOther => SyncStop.updateThis,
+        SyncStop.removedHere => SyncStop.damaged,
         final other => other,
       });
 

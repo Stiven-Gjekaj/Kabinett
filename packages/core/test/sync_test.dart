@@ -4,11 +4,13 @@ import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
 
+import 'package:drift/native.dart';
 import 'package:image/image.dart' as img;
 import 'package:kabinett_core/kabinett_core.dart';
 import 'package:kabinett_core/src/noise.dart';
 import 'package:kabinett_core/src/sync_channel.dart';
 import 'package:kabinett_core/src/sync_link.dart';
+import 'package:kabinett_core/src/sync_session.dart';
 import 'package:sodium/sodium_sumo.dart';
 import 'package:test/test.dart';
 
@@ -167,7 +169,7 @@ void main() {
       expect(await c.service.peers(), isEmpty);
     });
 
-    test('a wrong secret fails, and five of them close the window', () async {
+    test('a wrong secret fails, and the correct code still works', () async {
       final a = await device('A');
       final b = await device('B');
       final (window, code) = await a.service.openWindow(
@@ -180,18 +182,51 @@ void main() {
         hosts: code.hosts,
         port: code.port,
       );
-      for (var i = 0; i < linkAttempts; i++) {
-        expect(window.isOpen, isTrue);
+      for (var i = 0; i < linkAttempts + 1; i++) {
         await expectLater(
           b.service.linkByCode(wrong, (_) async => true),
           stops(SyncStop.linkWrong),
         );
       }
-      expect(window.isOpen, isFalse);
-      await expectLater(
-        b.service.linkByCode(code, (_) async => true),
-        stops(SyncStop.linkClosed),
+      expect(window.isOpen, isTrue);
+      await b.service.linkByCode(code, (_) async => true);
+      await synced(a, b);
+    });
+
+    test('five attempts with wrong digits close the window', () async {
+      final a = await device('A');
+      final b = await device('B');
+      final (window, _) = await a.service.openWindow(
+        askDigits: (_) async => false,
       );
+      Future<void> attempt() => b.service.linkByDigits(
+        ['127.0.0.1'],
+        a.service.listeningPort!,
+        (_) async => true,
+      );
+      for (var i = 0; i < linkAttempts; i++) {
+        expect(window.isOpen, isTrue);
+        await expectLater(attempt(), stops(SyncStop.linkDeclined));
+      }
+      expect(window.isOpen, isFalse);
+      await expectLater(attempt(), stops(SyncStop.linkClosed));
+    });
+
+    test('a link works while other connections say nothing', () async {
+      final a = await device('A');
+      final b = await device('B');
+      await a.service.start();
+      final silent = <ByteLink>[];
+      addTearDown(() {
+        for (final each in silent) {
+          each.close();
+        }
+      });
+      for (var i = 0; i < 12; i++) {
+        silent.add(await dialSocket('127.0.0.1', a.service.listeningPort!));
+      }
+      await b.link(a);
+      await synced(a, b);
     });
 
     test('a device with a different key cannot use the code of A', () async {
@@ -399,6 +434,43 @@ void main() {
       expect(await b.store.fingerprint(), before);
     });
 
+    test('a first message must be small, packed and unpacked', () async {
+      final a = await device('A', alone: true);
+      await a.service.start();
+      final random = Random(1);
+      Future<Object?> answer(Map<String, Object?> more) async {
+        final channel = await SyncChannel.connect(
+          sodium,
+          await dialSocket('127.0.0.1', a.service.listeningPort!),
+          NoiseKeys.generate(sodium),
+          accept: (_) => true,
+        );
+        await channel.send(
+          SyncMessage(MessageKind.hello, {'mode': 'sync', ...more}),
+        );
+        try {
+          return (await channel.receive())?.json['reason'];
+        } on SyncException {
+          return null;
+        } finally {
+          channel.close();
+        }
+      }
+
+      // A small message gets an answer. A large one gets none.
+      expect(await answer({'name': 'x' * 10000}), 'notLinked');
+      expect(await answer({'name': 'x' * maxFirstMessage}), isNull);
+      expect(
+        await answer({
+          'name': [
+            for (var i = 0; i < maxFirstMessage; i++) random.nextInt(1 << 30),
+          ],
+        }),
+        isNull,
+      );
+      expect(await answer(const {}), 'notLinked');
+    });
+
     test('noise, large sizes, and bombs do not harm a device', () async {
       final a = await device('A', alone: true);
       final b = await device('B', alone: true);
@@ -497,7 +569,9 @@ void main() {
     expect(c.keys.secret, isNot(oldKey));
     expect(await b.service.peers(), hasLength(1));
 
+    expect(c.service.wasRemoved, isTrue);
     await c.link(a);
+    expect(c.service.wasRemoved, isFalse);
     await synced(a, c);
     expect(await c.store.db.select(c.store.db.things).get(), hasLength(1));
   });
@@ -509,9 +583,91 @@ void main() {
     await synced(a, b);
     await a.service.remove(b.store.deviceId);
     await until(() async => (await b.service.peers()).isEmpty);
+    await until(() => b.service.wasRemoved);
+    expect(a.service.wasRemoved, isFalse);
     final collection = await addCollection(a.store);
     expect(collection, isNotEmpty);
     expect(await b.store.db.select(b.store.db.collections).get(), isEmpty);
+  });
+
+  test('a link to a removed device keeps the other links', () async {
+    final a = await device('A', alone: true);
+    final b = await device('B', alone: true);
+    final c = await device('C', alone: true);
+    await b.link(a);
+    await synced(a, b);
+    // C has no address of B, so it hears nothing by itself.
+    await b.link(c);
+    await synced(b, c);
+    await c.service.stop();
+    await until(() => b.statusOf(c).phase == PeerPhase.away);
+    await b.service.remove(c.store.deviceId);
+    final oldKey = c.keys.secret;
+    final key = b.keys.secret;
+
+    await expectLater(b.link(c), stops(SyncStop.removedHere));
+    expect((await b.service.peers()).single.name, 'A');
+    expect(b.keys.secret, key);
+
+    // C heard it, so a new code works.
+    await until(() => c.keys.secret != oldKey);
+    expect(await c.service.peers(), isEmpty);
+    expect(c.service.window, isNull);
+    await b.link(c);
+    await synced(b, c);
+    await synced(a, b);
+  });
+
+  test('a removed device that links with digits hears it', () async {
+    final a = await device('A', alone: true);
+    final b = await device('B', alone: true);
+    final c = await device('C', alone: true);
+    await b.link(a);
+    // C has no address of B, so it hears nothing by itself.
+    await b.link(c);
+    await c.service.stop();
+    await until(() => b.statusOf(c).phase == PeerPhase.away);
+    await b.service.remove(c.store.deviceId);
+    Future<DeviceIdentity> digits() async {
+      await c.service.openWindow(askDigits: (_) async => true);
+      return b.service.linkByDigits(
+        ['127.0.0.1'],
+        c.service.listeningPort!,
+        (_) async => true,
+      );
+    }
+
+    final oldKey = c.keys.secret;
+    await expectLater(digits(), stops(SyncStop.removedHere));
+    await until(() => c.keys.secret != oldKey);
+    await digits();
+    await synced(b, c);
+    expect(await b.service.peers(), hasLength(2));
+  });
+
+  test('a device that says "removed" ends only its own link', () async {
+    final a = await device('A', alone: true);
+    final b = await device('B', alone: true);
+    final c = await device('C', alone: true);
+    await b.link(a);
+    await c.link(b);
+    await synced(a, b);
+    await c.service.stop();
+    await until(() => b.statusOf(c).phase == PeerPhase.away);
+    final key = b.keys.secret;
+    final channel = await SyncChannel.connect(
+      sodium,
+      await dialSocket('127.0.0.1', b.service.listeningPort!),
+      NoiseKeys.fromSecret(sodium, c.keys.secret!),
+      accept: (_) => true,
+    );
+    await channel.send(syncHello(c.store, 'C'));
+    await channel.expect(MessageKind.hello);
+    await channel.refuse(SyncStop.removed);
+    await until(() async => (await b.service.peers()).length == 1);
+    expect((await b.service.peers()).single.name, 'A');
+    expect(b.keys.secret, key);
+    await synced(a, b);
   });
 
   test('clocks that differ stop the sync, and a repair starts it', () async {
@@ -653,6 +809,289 @@ void main() {
     await addThing(a.store, collection, {'name': 'X'});
     await b.service.start();
     await synced(a, b);
+  });
+
+  test('the size of a message counts bytes, and never too few', () {
+    for (final json in <Object?>[
+      'Latin',
+      '\u6f22\u5b57',
+      '\u00fc\u{1f600}\ud83d',
+      '"\\\n\u0001',
+      [1, -2.5, null, true, 'x', <Object?>[], 1e300],
+      {
+        'a"': {'b': <Object?>[]},
+        '\u6f22': -123456789012,
+      },
+    ]) {
+      final real = utf8.encode(jsonEncode(json)).length;
+      expect(jsonBytes(json), greaterThanOrEqualTo(real), reason: '$json');
+      expect(jsonBytes(json), lessThanOrEqualTo(3 * real + 4), reason: '$json');
+    }
+  });
+
+  test('long texts in Japanese go across, also to version 1.0.0', () async {
+    final a = await device('A');
+    final b = await device('B');
+    final first = await FirstVersion.start(sodium, net, wall);
+    addTearDown(first.close);
+    final collection = await addCollection(a.store);
+    await a.store.write([
+      for (var i = 0; i < 700; i++)
+        Edit(RecordKind.thing, newId(), {
+          'owner': collection,
+          'v:name': 'T$i',
+          'v:about': '\u6f22' * 8600,
+        }),
+    ]);
+    await b.link(a);
+    await synced(a, b);
+    await first.link(a);
+    await first.connect(a);
+    await until(
+      () async =>
+          await a.store.fingerprint() == await first.store.fingerprint(),
+    );
+  });
+
+  group('The switch', () {
+    test('ends on after a fast stop and start', () async {
+      final a = await TestDevice.start(
+        sodium,
+        'A',
+        pause: const Duration(milliseconds: 30),
+      );
+      open.add(a);
+      final finder = a.service.finder as TestFinder;
+      await a.service.start();
+      final stops = a.service.stop();
+      await a.service.start();
+      await stops;
+      expect(a.service.isRunning, isTrue);
+      expect(a.service.listeningPort, isNotNull);
+      expect(finder.isOn, isTrue);
+
+      final starts = a.service.start();
+      await a.service.stop();
+      await starts;
+      expect(a.service.isRunning, isFalse);
+      expect(a.service.listeningPort, isNull);
+      expect(finder.isOn, isFalse);
+    });
+
+    test('works after a start that failed', () async {
+      final a = await TestDevice.start(sodium, 'A', keys: LockedKeys());
+      open.add(a);
+      await expectLater(a.service.start(), throwsA(isA<FileSystemException>()));
+      expect(a.service.isRunning, isFalse);
+      await a.service.start();
+      expect(a.service.isRunning, isTrue);
+      expect(a.service.listeningPort, isNotNull);
+    });
+
+    test('opens a window while it starts', () async {
+      final a = await device('A');
+      final starts = a.service.start();
+      final (_, code) = await a.service.openWindow(
+        askDigits: (_) async => true,
+        hosts: ['127.0.0.1'],
+      );
+      await starts;
+      expect(code.port, a.service.listeningPort);
+    });
+  });
+
+  group('An old copy of a database', () {
+    late Directory folder;
+    late File file;
+    late MemoryKeys keys;
+    setUp(() async {
+      folder = await Directory.systemTemp.createTemp('kabinett_old');
+      file = File('${folder.path}/a.db');
+      keys = MemoryKeys();
+    });
+    tearDown(() => folder.delete(recursive: true));
+
+    Future<TestDevice> openA() async => TestDevice.start(
+      sodium,
+      'A',
+      net: net,
+      wall: wall,
+      keys: keys,
+      store: await Store.open(
+        KabinettDatabase(NativeDatabase(file)),
+        wall: wall.call,
+      ),
+    );
+
+    /// Syncs A with B, and puts the database of A back to the time before the
+    /// item "Later".
+    Future<String> goBack(TestDevice b) async {
+      var a = await openA();
+      final collection = await addCollection(a.store);
+      await addThing(a.store, collection, {'name': 'Old'});
+      await b.link(a);
+      await addThing(b.store, collection, {'name': 'Old on B'});
+      await synced(a, b);
+      await a.close();
+      final copy = await file.copy('${folder.path}/copy.db');
+
+      a = await openA();
+      await a.service.start();
+      wall.advance();
+      await addThing(a.store, collection, {'name': 'Later'});
+      await addThing(b.store, collection, {'name': 'Later on B'});
+      await synced(a, b);
+      await a.close();
+      await copy.copy(file.path);
+      wall.advance();
+      return collection;
+    }
+
+    Future<List<String>> titles(TestDevice of) async => [
+      for (final row in await of.store.db.select(of.store.db.things).get())
+        row.title,
+    ]..sort();
+
+    test('gets its rows back', () async {
+      final b = await device('B');
+      await goBack(b);
+      final a = await openA();
+      open.add(a);
+      await a.service.start();
+      await synced(a, b);
+      expect(await titles(a), ['Later', 'Later on B', 'Old', 'Old on B']);
+      expect(await titles(b), await titles(a));
+    });
+
+    test('gives its new rows too', () async {
+      final b = await device('B');
+      final collection = await goBack(b);
+      final a = await openA();
+      open.add(a);
+      for (var i = 0; i < 9; i++) {
+        await addThing(a.store, collection, {'name': 'New $i'});
+      }
+      await a.service.start();
+      await synced(a, b);
+      expect(await titles(a), hasLength(13));
+      expect(await titles(b), await titles(a));
+    });
+
+    test('gets its rows back after a cut', () async {
+      final b = await device('B');
+      await goBack(b);
+      var a = await openA();
+      // The first connection ends directly after the question for all rows.
+      final peer = (await a.service.peers()).single;
+      final channel = await SyncChannel.connect(
+        sodium,
+        await dialSocket('127.0.0.1', b.service.listeningPort!),
+        NoiseKeys.fromSecret(sodium, keys.secret!),
+        accept: (_) => true,
+      );
+      await channel.send(syncHello(a.store, 'A', peer));
+      final hello = await channel.expect(MessageKind.hello);
+      final session = SyncSession(
+        store: a.store,
+        photos: a.photos,
+        channel: channel,
+        peer: peer.device,
+        hello: hello,
+        claims: {},
+        times: quick,
+      );
+      final ends = expectLater(session.run(), stops(SyncStop.lost));
+      await until(() => PeerNotes(a.store.db, peer.device).needsWhole());
+      session.stop();
+      await ends;
+      await a.close();
+
+      a = await openA();
+      open.add(a);
+      await a.service.start();
+      await synced(a, b);
+      expect(await titles(a), ['Later', 'Later on B', 'Old', 'Old on B']);
+    });
+
+    test('gets its rows back after a new link', () async {
+      final b = await device('B');
+      await goBack(b);
+      // The storage of the keys did not come back with the database.
+      keys.secret = null;
+      final a = await openA();
+      open.add(a);
+      await a.link(b);
+      await synced(a, b);
+      expect(await titles(a), ['Later', 'Later on B', 'Old', 'Old on B']);
+    });
+
+    test('is not found when nothing went back', () async {
+      final b = await device('B');
+      var a = await openA();
+      final collection = await addCollection(a.store);
+      await b.link(a);
+      await synced(a, b);
+      for (var i = 0; i < 3; i++) {
+        await a.close();
+        await addThing(b.store, collection, {'name': 'B $i'});
+        a = await openA();
+        final known = await PeerNotes(a.store.db, b.store.deviceId).given();
+        expect(
+          (await b.service.peers()).single.received,
+          lessThanOrEqualTo(known!),
+        );
+        await addThing(a.store, collection, {'name': 'A $i'});
+        await a.service.start();
+        await synced(a, b);
+        final given = await PeerNotes(a.store.db, b.store.deviceId).given();
+        expect(given, a.store.lastSeq);
+        expect((await b.service.peers()).single.received, given);
+      }
+      open.add(a);
+    });
+  });
+
+  group('Version 1.0.0', () {
+    for (final newDials in [false, true]) {
+      final who = newDials ? 'new' : 'old';
+      test('syncs in the two directions when the $who one connects', () async {
+        final a = await device('New');
+        final first = await FirstVersion.start(sodium, net, wall);
+        addTearDown(first.close);
+        final collection = await addCollection(a.store);
+        await addThing(a.store, collection, {'name': 'From new'});
+        await first.link(a);
+        newDials ? await first.listen() : await first.connect(a);
+        Future<bool> same() async =>
+            await a.store.fingerprint() == await first.store.fingerprint();
+        await until(same);
+        await first.add(collection, 'From old');
+        await until(same);
+        await addThing(a.store, collection, {'name': 'More from new'});
+        await until(same);
+        expect(
+          await first.store.db.select(first.store.db.things).get(),
+          hasLength(3),
+        );
+        await until(
+          () =>
+              a.service.statusOf(first.store.deviceId).phase ==
+              PeerPhase.synced,
+        );
+
+        // A second connection continues at the same row.
+        first.disconnect();
+        await until(
+          () =>
+              a.service.statusOf(first.store.deviceId).phase !=
+              PeerPhase.synced,
+        );
+        await addThing(a.store, collection, {'name': 'While away'});
+        if (!newDials) await first.connect(a);
+        await until(same);
+        expect(first.seen.map((m) => m.json['again']), everyElement(isNull));
+      });
+    }
   });
 
   test(

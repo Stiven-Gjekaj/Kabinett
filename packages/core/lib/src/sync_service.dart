@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
@@ -91,7 +92,9 @@ class SyncService {
   Timer? _tick;
   LinkWindow? _window;
   bool _running = false;
-  int _handshakes = 0;
+
+  /// The connections that did not say hello yet, the oldest one first.
+  final _handshakes = <ByteLink>[];
   List<NearDevice> _near = const [];
 
   /// The random name of this device on the network.
@@ -115,6 +118,10 @@ class SyncService {
     for (final device in _near)
       if (device.name != nearName) device,
   ];
+
+  /// Another device said that a person removed this one, and there is no new
+  /// link since then. The list of devices does not show it.
+  bool wasRemoved = false;
 
   PeerStatus statusOf(String device) =>
       _status[device] ?? const PeerStatus(PeerPhase.away);
@@ -152,10 +159,28 @@ class SyncService {
     key: keyText((await _ownKeys()).public),
   );
 
+  Future<void> _lastSwitch = Future.value();
+
+  /// Starts and stops in the order of the calls. Each one waits for the one
+  /// before it.
+  Future<void> _switch(Future<void> Function() step) {
+    final next = _lastSwitch.then((_) => step());
+    _lastSwitch = next.then((_) {}, onError: (_) {});
+    return next;
+  }
+
   /// Starts to listen and to look for the linked devices.
-  Future<void> start() async {
+  Future<void> start() => _switch(() async {
     if (_running) return;
-    _running = true;
+    try {
+      await _start();
+    } on Object {
+      await _stop();
+      rethrow;
+    }
+  });
+
+  Future<void> _start() async {
     await _ownKeys();
     ServerSocket server;
     try {
@@ -168,10 +193,7 @@ class SyncService {
         server = await ServerSocket.bind(InternetAddress.anyIPv4, 0);
       }
     }
-    if (!_running) {
-      await server.close();
-      return;
-    }
+    _running = true;
     _server = server;
     _serving = server.listen(
       (socket) => unawaited(answer(SocketLink(socket))),
@@ -193,8 +215,11 @@ class SyncService {
   }
 
   /// Stops all connections, for example when the app goes to the background.
-  Future<void> stop() async {
-    if (!_running) return;
+  Future<void> stop() => _switch(() async {
+    if (_running) await _stop();
+  });
+
+  Future<void> _stop() async {
     _running = false;
     _tick?.cancel();
     _window?.close();
@@ -247,6 +272,9 @@ class SyncService {
     List<String>? hosts,
   }) async {
     await start();
+    final port = _server?.port;
+    // The app can go to the background at this moment.
+    if (port == null) throw const SyncException(SyncStop.lost);
     _window?.close();
     final window = _window = LinkWindow(
       askDigits: askDigits,
@@ -261,7 +289,7 @@ class SyncService {
         key: (await _ownKeys()).public,
         secret: window.secret,
         hosts: hosts ?? await localHosts(),
-        port: _server!.port,
+        port: port,
       ),
     );
   }
@@ -271,6 +299,7 @@ class SyncService {
     code.hosts,
     code.port,
     (key) => keyText(key) == keyText(code.key),
+    isKnown: true,
     (channel, me) => linkWithCode(
       channel,
       code,
@@ -289,6 +318,7 @@ class SyncService {
     hosts,
     port,
     (_) => true,
+    isKnown: false,
     (channel, me) => linkWithDigits(
       channel,
       me,
@@ -302,8 +332,9 @@ class SyncService {
     int port,
     bool Function(Uint8List key) accept,
     Future<DeviceIdentity> Function(SyncChannel channel, DeviceIdentity me)
-    steps,
-  ) async {
+    steps, {
+    required bool isKnown,
+  }) async {
     await start();
     if (!hosts.every(isLocalAddress)) {
       throw const SyncException(SyncStop.linkWrong, 'address');
@@ -317,13 +348,23 @@ class SyncService {
       accept: accept,
     );
     try {
+      if (await _isRemoved(keyText(channel.remoteKey))) {
+        // The other device hears it, makes a new key, and can link again.
+        await channel.refuse(SyncStop.removed);
+        throw const SyncException(SyncStop.removedHere);
+      }
       final other = await steps(channel, await _me());
       _tries.clear();
       unawaited(_connectAll());
       return other;
     } on SyncException catch (error) {
-      // A new key makes a new link possible after a removal.
-      if (error.stop == SyncStop.removed) await _forgetAll();
+      if (error.stop == SyncStop.removed) {
+        // A code shows that this is the device that the person selected.
+        // Without a code, only the link to that device goes away.
+        isKnown
+            ? await _forgetAll()
+            : await _forget(channel.remoteKey, isLinking: true);
+      }
       rethrow;
     } finally {
       channel.close();
@@ -359,7 +400,7 @@ class SyncService {
   ]) async {
     final db = store.db;
     if (await _isRemoved(other.key)) {
-      throw const SyncException(SyncStop.removed);
+      throw const SyncException(SyncStop.removedHere);
     }
     final me = await _me();
     await db.transaction(() async {
@@ -379,12 +420,18 @@ class SyncService {
               address: Value(hosts.isEmpty ? null : _join(hosts, port)),
             ),
           );
+      // The two devices can know each other from a time before, and one of them
+      // can have an old copy of its database.
+      final notes = PeerNotes(db, other.device);
+      await notes.setGiven(null);
+      await notes.setNeedsWhole(true);
       await store.write([
         for (final each in [me, other])
           Edit(RecordKind.device, each.recordId, {'name': each.name}),
       ]);
     });
     _status.remove(other.device);
+    wasRemoved = false;
     _tell();
   }
 
@@ -438,10 +485,34 @@ class SyncService {
     }
   }
 
+  /// Forgets the link to a device that says that this device is removed.
+  ///
+  /// The other links stay. Each of those devices says it too if it is true.
+  /// Without a link, a new key makes a new link possible.
+  Future<void> _forget(Uint8List key, {bool isLinking = false}) async {
+    final peer = await _peerWith(key);
+    final db = store.db;
+    final count = await (db.delete(
+      db.peers,
+    )..where((p) => p.publicKey.equals(keyText(key)))).go();
+    // Two connections can say it at the same time. The second one must not
+    // change the new key again.
+    if (count == 0 && !isLinking) return;
+    if (count > 0) wasRemoved = true;
+    if (peer != null) {
+      _sessions[peer.device]?.session.stop();
+      _status.remove(peer.device);
+    }
+    if ((await peers()).isEmpty) return _forgetAll();
+    _tell();
+  }
+
   /// Forgets all links and makes a new key.
   Future<void> _forgetAll() async {
     final db = store.db;
     await db.delete(db.peers).go();
+    // The code in the window has the old key.
+    _window?.close();
     for (final live in _sessions.values.toList()) {
       live.session.stop();
     }
@@ -454,19 +525,42 @@ class SyncService {
   // Connections
   // -------------------------------------------------------------------------
 
+  /// Makes room for a new connection. It closes the oldest one of the address
+  /// that has the most.
+  void _dropHandshake() {
+    final byAddress = <String, List<ByteLink>>{};
+    for (final link in _handshakes) {
+      final from = link is SocketLink ? link.from : '';
+      (byAddress[from] ??= []).add(link);
+    }
+    final most = byAddress.values.reduce((a, b) => b.length > a.length ? b : a);
+    _handshakes.remove(most.first);
+    most.first.close();
+  }
+
   /// Answers a device that connects.
   Future<void> answer(ByteLink link) async {
-    if (_handshakes >= _maxHandshakes || !_running) return link.close();
-    _handshakes++;
+    if (!_running) return link.close();
+    if (_handshakes.length >= _maxHandshakes) _dropHandshake();
+    _handshakes.add(link);
     final SyncChannel channel;
     final SyncMessage hello;
+    SyncChannel? shaken;
     try {
-      channel = await SyncChannel.answer(sodium, link, await _ownKeys());
+      channel = shaken = await SyncChannel.answer(
+        sodium,
+        link,
+        await _ownKeys(),
+      );
       hello = await channel.expect(MessageKind.hello);
-    } on SyncException {
-      return link.close();
+    } on SyncException catch (error) {
+      link.close();
+      if (shaken != null && error.stop == SyncStop.removed) {
+        await _forget(shaken.remoteKey);
+      }
+      return;
     } finally {
-      _handshakes--;
+      _handshakes.remove(link);
     }
     try {
       if (hello.json['mode'] == 'link') {
@@ -488,7 +582,7 @@ class SyncService {
         );
       }
       checkHello(hello, store);
-      await channel.send(syncHello(store, deviceName()));
+      await channel.send(syncHello(store, deviceName(), peer));
       await _live(channel, peer, hello, dialed: false);
     } on SyncException catch (error) {
       _show(await _peerWith(channel.remoteKey), error);
@@ -550,7 +644,9 @@ class SyncService {
           return peer != null && !_sessions.containsKey(peer!.device);
         },
       );
-      await channel.send(syncHello(store, deviceName()));
+      // The row can be newer than the one that the search started with.
+      peer = await _peerWith(channel.remoteKey) ?? peer;
+      await channel.send(syncHello(store, deviceName(), peer));
       final hello = await channel.expect(MessageKind.hello);
       checkHello(hello, store);
       final db = store.db;
@@ -566,7 +662,9 @@ class SyncService {
     } on SyncException catch (error) {
       link.close();
       if (peer == null || _sessions.containsKey(peer!.device)) return;
-      if (error.stop == SyncStop.removed) return _forgetAll();
+      if (error.stop == SyncStop.removed) {
+        return _forget(base64Url.decode(peer!.publicKey));
+      }
       _show(peer, error);
     }
   }
@@ -648,7 +746,7 @@ class SyncService {
       live.ended.complete();
     }
     if (reason is SyncException && reason.stop == SyncStop.removed) {
-      return _forgetAll();
+      return _forget(channel.remoteKey);
     }
     _show(peer, reason ?? const SyncException(SyncStop.lost));
   }

@@ -1392,8 +1392,22 @@ class Store {
     final limit = clock.wallMillis + maxClockDrift.inMilliseconds;
     final from = '${Stamp(limit, 0, '0' * 8 + clock.device.substring(8))}';
     var count = 0;
-    clock.reset(Stamp(clock.wallMillis, 0, clock.device));
     await _change(() async {
+      // Some stamps are a little in the future, and they stay. The corrected
+      // stamps and the next edits come after them.
+      final kept = await db
+          .customSelect(
+            'SELECT max(stamp) AS stamp FROM ('
+            'SELECT max(stamp) AS stamp FROM registers WHERE stamp <= ?1 '
+            'UNION ALL SELECT max(stamp) FROM purges WHERE stamp <= ?1 '
+            'UNION ALL SELECT max(stamp) FROM changes WHERE stamp <= ?1)',
+            variables: [Variable(from)],
+          )
+          .getSingle();
+      clock.reset(Stamp(clock.wallMillis, 0, clock.device));
+      if (kept.readNullable<String>('stamp') case final String last) {
+        clock.see(Stamp.parse(last));
+      }
       final stamps = await db
           .customSelect(
             'SELECT stamp FROM registers WHERE stamp > ?1 '

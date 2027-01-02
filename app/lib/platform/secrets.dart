@@ -48,7 +48,12 @@ class SyncKeyBox implements KeyBox {
   @override
   Future<Uint8List?> read() async {
     final text = await secrets.read('sync-key');
-    return text == null ? null : base64Decode(text);
+    try {
+      return text == null ? null : base64Decode(text);
+    } on FormatException {
+      // A damaged key is no key. The sync then makes a new one.
+      return null;
+    }
   }
 
   @override

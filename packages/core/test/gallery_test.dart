@@ -178,12 +178,27 @@ void main() {
   test('Hidden characters, empty texts, and built-in ids are refused', () {
     Uint8List other(Map<String, Object?> change) =>
         file(type({'id': otherId, ...change}));
-    expect(
-      submit({
-        'types/a.json': other({'name': 'A\u202eB'}),
-      }),
-      refused('cannot see'),
-    );
+    for (final sign in [
+      '\u202e', '\u061c', '\u00ad', '\u180e', '\u3164', '\u{e0041}', //
+    ]) {
+      expect(
+        submit({
+          'types/a.json': other({'name': 'A${sign}B'}),
+        }),
+        refused('cannot see'),
+        reason: sign.runes.first.toRadixString(16),
+      );
+    }
+    final joined = submit({
+      'types/a.json': other({'name': 'A \u{1f469}\u200d\u{1f467}'}),
+    });
+    expect(joined, accepted);
+    expect(joined.changes.join(), contains('Look at the names'));
+    final plain = submit({
+      'types/a.json': other({'name': '\u{1f600} Gelb'}),
+    });
+    expect(plain, accepted);
+    expect(plain.changes.join(), isNot(contains('Look at the names')));
     expect(
       submit({
         'types/a.json': other({'author': ''}),
@@ -287,10 +302,45 @@ void main() {
     // This test starts the command three times, and Windows is slow at that.
   }, timeout: const Timeout(Duration(minutes: 5)));
 
+  test('An entry of a new kind does not hide the other entries', () {
+    final entry = {
+      'kind': 'type',
+      'id': cardTypeId,
+      'version': 1,
+      'name': 'Cards',
+      'path': 'types/cards.json',
+      'sha256': '0' * 64,
+      'bytes': 10,
+    };
+    GalleryIndex read(Object? second) => GalleryIndex.parse(
+      jsonEncode({
+        'galleryVersion': 1,
+        'entries': [entry, second],
+      }),
+    );
+    final index = read({'kind': 'pack', 'id': 'x', 'parts': 3});
+    expect(index.entries.map((e) => e.name), ['Cards']);
+    expect(() => read({...entry, 'kind': 4}), throwsA(anything));
+    expect(() => read({...entry, 'id': 'x'}), throwsA(anything));
+  });
+
+  test('Two names with no Latin letters have two paths', () {
+    String path(String name, [String id = otherId]) =>
+        GalleryLinks.pathFor(GalleryKind.type, name, id: id);
+    expect(path('Münzen'), 'types/munzen.json');
+    expect(path('切手'), 'types/my-type-33333333.json');
+    expect(path('硬貨', listId), 'types/my-type-22222222.json');
+    expect(path('切手 2'), 'types/2-33333333.json');
+  });
+
   test('The links to GitHub hold the file, or say that it is too long', () {
     const links = GalleryLinks('owner/repo');
-    final path = GalleryLinks.pathFor(GalleryKind.type, 'Pokémon & Friends!');
-    expect(path, 'types/pok-mon-friends.json');
+    final path = GalleryLinks.pathFor(
+      GalleryKind.type,
+      'Pokémon & Friends!',
+      id: otherId,
+    );
+    expect(path, 'types/pokemon-friends.json');
     final short = links.submit(path, '{"a": 1}');
     expect(short.fits, isTrue);
     expect(short.uri.queryParameters, {'filename': path, 'value': '{"a": 1}'});
