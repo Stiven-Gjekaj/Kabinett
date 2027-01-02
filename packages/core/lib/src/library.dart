@@ -67,13 +67,16 @@ class Library {
   /// purge, the thing needs the next id.
   Future<String> _derive(List<String> parts) async {
     for (var round = 0; ; round++) {
-      final id = derivedId([...parts, if (round > 0) '$round']);
+      final id = _derived(parts, round);
       final erased = await (db.select(
         db.purges,
       )..where((p) => p.id.equals(id))).getSingleOrNull();
       if (erased == null) return id;
     }
   }
+
+  static String _derived(List<String> parts, int round) =>
+      derivedId([...parts, if (round > 0) '$round']);
 
   // -------------------------------------------------------------------------
   // Types and collections
@@ -455,6 +458,17 @@ class Library {
       )..where((e) => e.setId.equals(setId))).get())
         row.checklistEntryId ?? row.id: row,
     };
+    // A checklist can have thousands of entries, so read this one time.
+    final erased = {for (final row in await db.select(db.purges).get()) row.id};
+    String newEntry(String entry) {
+      var round = 0;
+      String id() => _derived([setId, 'entry', entry], round);
+      while (erased.contains(id())) {
+        round++;
+      }
+      return id();
+    }
+
     final edits = [
       Edit(RecordKind.set, setId, {
         'owner': collectionId,
@@ -469,7 +483,7 @@ class Library {
     ];
     for (final (i, entry) in checklist.entries.indexed) {
       final row = rows.remove(entry.id);
-      final id = row?.id ?? derivedId([setId, 'entry', entry.id]);
+      final id = row?.id ?? newEntry(entry.id);
       final edit = _entryEdit(
         id,
         setId,

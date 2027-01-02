@@ -235,6 +235,28 @@ void main() {
       await other.close();
     });
 
+    test('gets an entry back after the user erased it', () async {
+      final both = [entry(1), entry(2)];
+      final set = await library.installChecklist(cards, checklist(both));
+      // Each round erases the entry one more time.
+      for (var version = 2; version < 6; version += 2) {
+        wall.advance();
+        await library.installChecklist(
+          cards,
+          checklist([entry(1)], version: version),
+        );
+        await store.purge([
+          for (final row in await store.db.select(store.db.setEntries).get())
+            if (!row.alive) row.id,
+        ]);
+        await library.installChecklist(
+          cards,
+          checklist(both, version: version + 1),
+        );
+        expect(await library.watchEntries(set).first, hasLength(2));
+      }
+    });
+
     test('update keeps an owned item of a removed entry', () async {
       final set = await library.installChecklist(
         cards,
