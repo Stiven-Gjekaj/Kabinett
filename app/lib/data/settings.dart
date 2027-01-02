@@ -95,6 +95,11 @@ class Settings extends ChangeNotifier {
   int get backedUpSeq => _get('backedUpSeq') ?? -1;
   set backedUpSeq(int value) => _set('backedUpSeq', value);
 
+  /// True until the folder of the user holds the newest backup.
+  bool get outsideBackupDue => _get('outsideBackupDue') ?? false;
+  set outsideBackupDue(bool value) =>
+      _set('outsideBackupDue', value ? true : null);
+
   bool get reminders => _get('reminders') ?? false;
   set reminders(bool value) => _set('reminders', value);
 

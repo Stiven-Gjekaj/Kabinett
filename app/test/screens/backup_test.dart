@@ -1,4 +1,7 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kabinett/data/services.dart';
 import 'package:kabinett/screens/backup_screen.dart';
 import 'package:kabinett/widgets/scope.dart';
 import 'package:kabinett_core/kabinett_core.dart' hide Finder;
@@ -9,6 +12,65 @@ import 'support.dart';
 void main() {
   useRealTime();
   final t = texts;
+
+  Future<void> showBackups(WidgetTester tester, Services app) async {
+    await showApp(tester, app);
+    final context = tester.element(find.byType(Scaffold).first);
+    expect(context.app, same(app));
+    Navigator.of(context)
+        .push(MaterialPageRoute<void>(builder: (_) => const BackupScreen()));
+    await settle(tester, 1500);
+  }
+
+  /// A folder of the user that permits no write until [repair].
+  Future<(Services, void Function() repair)> locked(WidgetTester tester) async {
+    await phone(tester);
+    final app = await newApp(tester);
+    final outside = Directory('${app.root.path}/outside')..createSync();
+    Process.runSync('chmod', ['555', outside.path]);
+    void repair() => Process.runSync('chmod', ['755', outside.path]);
+    addTearDown(repair);
+    app.settings
+      ..backupFolder = outside.path
+      ..backupFolderName = 'outside';
+    await app.library.addCollection(plainType, 'Alpha');
+    return (app, repair);
+  }
+
+  testWidgets(
+    'a failed backup in the folder of the user stays visible until one works',
+    (tester) async {
+      final (app, repair) = await locked(tester);
+      for (var i = 0; i < 3; i++) {
+        await app.dailyBackup();
+        expect(app.backupState.value, BackupState.failed);
+      }
+      expect(await app.insideBackups.list(), hasLength(1));
+
+      repair();
+      await app.checkBackupFolder();
+      expect(app.backupState.value, BackupState.failed);
+      await app.backUp(BackupReason.manual);
+      await app.dailyBackup();
+      expect(app.backupState.value, BackupState.good);
+    },
+    skip: Platform.isWindows,
+  );
+
+  testWidgets('the next start makes the outside backup that did not work', (
+    tester,
+  ) async {
+    final (app, repair) = await locked(tester);
+    await app.dailyBackup();
+    await app.close();
+    repair();
+    final again = await openServices(app.root);
+    await again.dailyBackup();
+    expect(again.backupState.value, BackupState.good);
+    expect(await again.outsideBackups!.list(), hasLength(1));
+    expect(await again.insideBackups.list(), hasLength(1));
+    await again.close();
+  }, skip: Platform.isWindows);
 
   testWidgets('the oldest backup in the list can come back', (tester) async {
     await phone(tester);
@@ -24,12 +86,7 @@ void main() {
       await app.backUp(BackupReason.manual);
       if (i == 0) await app.photos.remove(await app.store.purge([lost]));
     }
-    await showApp(tester, app);
-    final context = tester.element(find.byType(Scaffold).first);
-    expect(context.app, same(app));
-    Navigator.of(context)
-        .push(MaterialPageRoute<void>(builder: (_) => const BackupScreen()));
-    await settle(tester, 1500);
+    await showBackups(tester, app);
     final last = find.text(t.restore, skipOffstage: false).last;
     await tester.ensureVisible(last);
     await tap(tester, last);

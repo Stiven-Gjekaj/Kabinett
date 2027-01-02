@@ -178,8 +178,9 @@ class Services {
 
   /// Makes a backup in the selected folder and inside the app.
   ///
-  /// Only one backup runs at a time. Throws if none of the two places works.
-  Future<void> backUp(
+  /// Only one backup runs at a time. Throws if none of the two places works. If
+  /// only the selected folder fails, the state that this gives tells it.
+  Future<BackupState> backUp(
     BackupReason reason, {
     Report? onProgress,
     Cancel? cancel,
@@ -217,34 +218,14 @@ class Services {
     );
   });
 
-  Future<void> _backUp(
+  Future<BackupState> _backUp(
     BackupReason reason,
     Report? onProgress,
     Cancel? cancel, {
     String? keep,
   }) async {
     await Directory(p.join(root.path, 'backups')).create(recursive: true);
-    final outside = outsideBackups;
-    var state = outside == null ? BackupState.noFolder : BackupState.good;
-    if (outside != null) {
-      try {
-        await outside.make(
-          store,
-          photos,
-          reason,
-          work: work,
-          keep: keep,
-          onProgress: onProgress,
-          cancel: cancel,
-        );
-      } on CancelledException {
-        rethrow;
-      } on BackupPlaceException {
-        state = BackupState.folderGone;
-      } on Exception {
-        state = BackupState.failed;
-      }
-    }
+    final state = await _backUpOutside(reason, onProgress, cancel, keep);
     try {
       // With a good outside backup, the inside one is a second copy.
       await insideBackups.make(
@@ -253,17 +234,65 @@ class Services {
         reason,
         work: work,
         keep: keep,
-        onProgress: outside == null ? onProgress : null,
+        onProgress: state == BackupState.noFolder ? onProgress : null,
         cancel: cancel,
       );
+    } on CancelledException {
+      if (state != BackupState.good) rethrow;
     } on Exception {
       if (state != BackupState.good) {
         backupState.value = BackupState.failed;
         rethrow;
       }
     }
-    backupState.value = state;
+    return backupState.value = state;
   }
+
+  Future<BackupState> _backUpOutside(
+    BackupReason reason,
+    Report? onProgress,
+    Cancel? cancel,
+    String? keep,
+  ) async {
+    final outside = outsideBackups;
+    if (outside == null) return BackupState.noFolder;
+    final address = settings.backupFolder;
+    try {
+      await outside.make(
+        store,
+        photos,
+        reason,
+        work: work,
+        keep: keep,
+        onProgress: onProgress,
+        cancel: cancel,
+      );
+      // The user can select a different folder while this runs.
+      if (address == settings.backupFolder) settings.outsideBackupDue = false;
+      return BackupState.good;
+    } on CancelledException {
+      rethrow;
+    } on Exception {
+      settings.outsideBackupDue = true;
+      _lastOutsideFault = DateTime.now();
+      // A phone gives the same error for a full disk and for a folder that is
+      // gone, so look at the folder.
+      return await _opens(outside.place)
+          ? BackupState.failed
+          : BackupState.folderGone;
+    }
+  }
+
+  static Future<bool> _opens(BackupPlace place) async {
+    try {
+      await place.list('');
+      return true;
+    } on Exception {
+      return false;
+    }
+  }
+
+  DateTime? _lastOutsideFault;
 
   /// Asks for the outside folder. Gives false if the user stops.
   Future<bool> selectBackupFolder() async {
@@ -272,6 +301,7 @@ class Services {
     settings
       ..backupFolder = folder.address
       ..backupFolderName = folder.name
+      ..outsideBackupDue = true
       ..askedForFolder = true;
     await checkBackupFolder();
     return true;
@@ -295,6 +325,7 @@ class Services {
       final seq = store.lastSeq;
       if (isToday || seq == settings.backedUpSeq || seq == 0) {
         await checkBackupFolder();
+        await _retryOutside();
         return;
       }
       await backUp(BackupReason.daily);
@@ -308,19 +339,47 @@ class Services {
     }
   }
 
+  /// Makes the outside backup that did not work before.
+  ///
+  /// The inside backup of the day is there already. A second one would push out
+  /// an older day.
+  Future<void> _retryOutside() async {
+    final last = _lastOutsideFault;
+    if (!settings.outsideBackupDue ||
+        store.lastSeq == 0 ||
+        backupState.value == BackupState.folderGone ||
+        (last != null &&
+            DateTime.now().difference(last) < const Duration(hours: 1))) {
+      return;
+    }
+    await _inTurn(
+      () async => backupState.value = await _backUpOutside(
+        BackupReason.daily,
+        null,
+        null,
+        null,
+      ),
+    );
+  }
+
   /// Finds out if the outside folder still works.
+  ///
+  /// A list of the folder is not a backup, so a failed backup stays visible
+  /// until one works.
   Future<void> checkBackupFolder() async {
     final address = settings.backupFolder;
     if (address == null) {
       backupState.value = BackupState.noFolder;
       return;
     }
-    try {
-      await openBackupFolder(address).list('');
-      backupState.value = BackupState.good;
-    } on Exception {
-      backupState.value = BackupState.folderGone;
-    }
+    final before = backupState.value;
+    final wasBroken =
+        before == BackupState.failed || before == BackupState.folderGone;
+    backupState.value = !await _opens(openBackupFolder(address))
+        ? BackupState.folderGone
+        : wasBroken && settings.outsideBackupDue
+        ? BackupState.failed
+        : BackupState.good;
   }
 
   // -------------------------------------------------------------------------
