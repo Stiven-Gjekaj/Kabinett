@@ -180,7 +180,11 @@ class _CodeScannerState extends State<CodeScanner> {
       Expanded(
         child: ClipRect(
           child: zxing.BarcodeScanner(
-            template: zxing.ScannerTemplate.minimal(),
+            // Without this mode, the scanner stops after each code and shows
+            // it in a sheet.
+            template: const zxing.ScannerTemplate.minimal().copyWith(
+              mode: widget.keepsOpen ? zxing.ScannerMode.continuous : null,
+            ),
             onDetect: (capture) => _found(capture.barcode.text),
             errorBuilder: (context, _) => Empty(
               icon: Icons.no_photography_outlined,
