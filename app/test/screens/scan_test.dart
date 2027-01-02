@@ -37,4 +37,21 @@ void main() {
       expect(controller.value.status, isNot(zxing.ScannerStatus.paused));
     }
   });
+
+  testWidgets('a page with a scanner has one button to close it', (
+    tester,
+  ) async {
+    await phone(tester);
+    final app = await newApp(tester);
+    await app.library.addCollection(plainType, 'Alpha');
+    await showApp(tester, app);
+    await tap(tester, inBar(t.add));
+    for (final name in [t.scan, t.scanMany]) {
+      await tap(tester, find.text(name));
+      await settle(tester, 1000);
+      expect(find.byType(zxing.BarcodeScanner), findsOneWidget);
+      expect(find.byType(zxing.ScannerCloseButton), findsNothing);
+      await back(tester);
+    }
+  });
 }

@@ -183,6 +183,8 @@ class _CodeScannerState extends State<CodeScanner> {
             // Without this mode, the scanner stops after each code and shows
             // it in a sheet.
             template: const zxing.ScannerTemplate.minimal().copyWith(
+              // The bar of the page has this button.
+              closeButton: false,
               mode: widget.keepsOpen ? zxing.ScannerMode.continuous : null,
             ),
             onDetect: (capture) => _found(capture.barcode.text),
