@@ -647,4 +647,40 @@ void main() {
     expect(result.problems.single.line, 2);
     expect(result.count(CsvAction.add), 1);
   });
+
+  test('A place with a slash in its name stays', () async {
+    final shelf = await library.addLocation('Shelf A / B');
+    final box = await library.addLocation('Box', parent: shelf);
+    final id = await library.addThing(
+      collection,
+      {'name': 'A'},
+      copyFields: {'location': box},
+    );
+    expect((await plan(await exportCsv(library, collection))).isEmpty, isTrue);
+
+    // A new place goes into the place that is there.
+    await (await plan(await edited({'Location': 'shelf a / b / Drawer / 1'})))
+        .apply();
+    final all = {
+      for (final row in await store.db.select(store.db.locations).get())
+        row.id: row,
+    };
+    expect(all, hasLength(4));
+    final at = (await library.copiesOf(id)).single.locationId;
+    expect(Library.pathOf(at, all), ['Shelf A / B', 'Drawer', '1']);
+  });
+
+  test('Of two places with one text, the copy keeps its own', () async {
+    final whole = await library.addLocation('A / B');
+    final a = await library.addLocation('A');
+    final b = await library.addLocation('B', parent: a);
+    for (final place in [whole, b]) {
+      await library.addThing(
+        collection,
+        {'name': place},
+        copyFields: {'location': place},
+      );
+    }
+    expect((await plan(await exportCsv(library, collection))).isEmpty, isTrue);
+  });
 }

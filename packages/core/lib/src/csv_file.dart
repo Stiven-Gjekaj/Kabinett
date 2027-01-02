@@ -648,6 +648,13 @@ class _PlanMaker {
     }
     final rows = await (db.select(db.locations)..where((l) => l.alive)).get();
     final locations = {for (final row in rows) row.id: row};
+    final paths = [
+      for (final row in rows) (row.id, Library.pathOf(row.id, locations)),
+    ]..sort((a, b) => b.$2.length.compareTo(a.$2.length));
+    final places = <String, List<String>>{};
+    for (final (id, path) in paths) {
+      (places[foldText(path.join(' / '))] ??= []).add(id);
+    }
     final tagsOf = <String, Set<String>>{};
     for (final row in await db.select(db.thingTags).get()) {
       (tagsOf[row.thingId] ??= {}).add(row.tagId);
@@ -668,10 +675,7 @@ class _PlanMaker {
       },
       things,
       copies,
-      {
-        for (final row in rows)
-          _path(Library.pathOf(row.id, locations)): row.id,
-      },
+      places,
       {
         for (final row in await (db.select(
           db.tags,
@@ -691,7 +695,10 @@ class _PlanMaker {
   final Map<String, _Known> byIdentity;
   final Map<String, ThingRow> things;
   final Map<String, List<CopyRow>> copiesOf;
-  final Map<String, String> locations;
+
+  /// The places by the text of their path. The place with the most parts comes
+  /// first.
+  final Map<String, List<String>> locations;
   final Map<String, String> tags;
   final Map<String, Set<String>> tagsOf;
   final Set<String> erased;
@@ -703,8 +710,6 @@ class _PlanMaker {
   final byFileId = <String, _Known>{};
   final setup = <Edit>[];
   final usedCopies = <String>{};
-
-  static String _path(List<String> names) => names.map(foldText).join('\u001f');
 
   static final _yes = {'yes', 'true', '1', 'y', 'x'};
   static final _no = {'no', 'false', '0', 'n'};
@@ -834,13 +839,13 @@ class _PlanMaker {
       return;
     }
 
-    Map<String, Object?> copyFields() => {
+    Map<String, Object?> copyFields([String? place]) => {
       if (text(CsvPart.condition) case final String cell)
         'condition': _condition(cell),
       if (paid != null) 'paid': paid.toJson(),
       'acquired': ?acquired,
       if (text(CsvPart.location) case final String cell)
-        'location': ?_location(cell),
+        'location': ?_location(cell, place),
       if (text(CsvPart.notes) case final String cell)
         'notes': cell.length > maxLongText
             ? cell.substring(0, maxLongText)
@@ -859,7 +864,12 @@ class _PlanMaker {
         wanted,
         _tags(tagNames).toSet(),
         fileCopy,
-        copyFields(),
+        copyFields(
+          (copiesOf[present.id] ?? const [])
+              .where((copy) => copy.id == fileCopy || !mapped.contains('_copy'))
+              .firstOrNull
+              ?.locationId,
+        ),
         worth,
         cells.containsKey(CsvPart.quantity.id) &&
                 mapped.contains(CsvPart.quantity.id)
@@ -1092,23 +1102,33 @@ class _PlanMaker {
         (cell.length > 60 ? cell.substring(0, 60) : cell);
   }
 
-  /// Finds a place by its path, or makes each part that is missing.
-  String? _location(String cell) {
-    final names = [
-      for (final part in cell.split(' / '))
-        if (part.trim().isNotEmpty) part.trim(),
-    ];
+  /// Finds a place by its path, or makes each part that is missing. If more
+  /// places have this text, the copy stays at its [present] place.
+  String? _location(String cell, String? present) {
+    final names = cell
+        .split(' / ')
+        .map((part) => part.trim())
+        .where((part) => part.isNotEmpty)
+        .take(50)
+        .toList();
+    String textTo(int end) => foldText(names.sublist(0, end).join(' / '));
+    final all = locations[textTo(names.length)] ?? const [];
+    if (all.contains(present)) return present;
+    // The name of a place can have a slash too, so the longest text that is
+    // there wins.
     String? parent;
-    for (var i = 0; i < names.length && i < 20; i++) {
-      final key = _path(names.sublist(0, i + 1));
-      final owner = parent;
-      parent = locations[key] ??= () {
-        final id = newId();
-        setup.add(
-          Edit(RecordKind.location, id, {'name': names[i], 'parent': owner}),
-        );
-        return id;
-      }();
+    var from = names.length;
+    while (from > 0 && parent == null) {
+      parent = locations[textTo(from)]?.first;
+      if (parent == null) from--;
+    }
+    for (var i = from; i < names.length && i < 20; i++) {
+      final id = newId();
+      setup.add(
+        Edit(RecordKind.location, id, {'name': names[i], 'parent': parent}),
+      );
+      locations[textTo(i + 1)] = [id];
+      parent = id;
     }
     return parent;
   }
