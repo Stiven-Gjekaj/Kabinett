@@ -266,7 +266,8 @@ class _Call extends _Node {
       case 'round':
         final value = arguments[0].eval(read);
         final digits = arguments.length > 1 ? arguments[1].eval(read) : 0;
-        if (value is! num || digits is! num || !value.isFinite) return null;
+        if (value is! num || digits is! num) return null;
+        if (!value.isFinite || !digits.isFinite) return null;
         return num.parse(value.toStringAsFixed(digits.toInt().clamp(0, 10)));
       default:
         final value = arguments[0].eval(read);

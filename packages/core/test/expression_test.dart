@@ -61,4 +61,10 @@ void main() {
     final result = run('a & a & a', {'a': long})! as String;
     expect(result.length, lessThanOrEqualTo(2000));
   });
+
+  test('A number of places that is not finite gives no value', () {
+    final large = '9' * 200;
+    expect(run('round(1.5, $large * $large)'), null);
+    expect(run('round(1.5, 0 - $large * $large)'), null);
+  });
 }
