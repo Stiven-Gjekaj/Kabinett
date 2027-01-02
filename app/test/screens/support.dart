@@ -58,13 +58,17 @@ const makerField = FieldDef(key: 'maker', label: 'Maker', kind: FieldKind.text);
 
 final plainType = typeWith('Plain', const [nameField, makerField]);
 
-void phone(WidgetTester tester) => _size(tester, const Size(390, 820));
-void wide(WidgetTester tester) => _size(tester, const Size(1280, 800));
+Future<void> phone(WidgetTester tester) => _size(tester, const Size(390, 820));
+Future<void> wide(WidgetTester tester) => _size(tester, const Size(1280, 800));
 
-void _size(WidgetTester tester, Size size) {
+Future<void> _size(WidgetTester tester, Size size) async {
   tester.view.devicePixelRatio = 1.5;
   tester.view.physicalSize = size * 1.5;
-  addTearDown(tester.view.reset);
+  await tester.binding.setSurfaceSize(size);
+  addTearDown(() async {
+    tester.view.reset();
+    await tester.binding.setSurfaceSize(null);
+  });
 }
 
 Finder field(String label) => find.widgetWithText(TextField, label);

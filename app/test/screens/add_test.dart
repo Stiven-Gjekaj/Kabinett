@@ -20,7 +20,7 @@ void main() {
   ], title: 'book');
 
   Future<(Services, String)> form(WidgetTester tester) async {
-    phone(tester);
+    await phone(tester);
     final app = await newApp(tester);
     final first = await app.library.addCollection(lamps, 'Alpha');
     final second = await app.library.addCollection(books, 'Beta');
@@ -92,7 +92,7 @@ void main() {
   testWidgets('Back asks after a change of each part of the copy', (
     tester,
   ) async {
-    phone(tester);
+    await phone(tester);
     final app = await newApp(tester);
     await app.library.addCollection(
       typeWith(

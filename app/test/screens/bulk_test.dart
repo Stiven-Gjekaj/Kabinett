@@ -10,7 +10,7 @@ void main() {
   final t = texts;
 
   Future<(Services, List<String>)> open(WidgetTester tester) async {
-    phone(tester);
+    await phone(tester);
     final app = await newApp(tester);
     final id = await app.library.addCollection(plainType, 'Alpha');
     final things = [

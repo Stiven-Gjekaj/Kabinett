@@ -35,7 +35,7 @@ void main() {
   testWidgets('Add in the bar uses the collection on the screen', (
     tester,
   ) async {
-    phone(tester);
+    await phone(tester);
     final (app, _, beta) = await two(tester);
     await showApp(tester, app);
 
@@ -67,7 +67,7 @@ void main() {
   testWidgets('the sidebar follows a collection that Home opened', (
     tester,
   ) async {
-    wide(tester);
+    await wide(tester);
     final (app, alpha, beta) = await two(tester);
     await showApp(tester, app);
     expect(isMarked(tester, t.home), isTrue);
@@ -96,7 +96,7 @@ void main() {
   testWidgets('without an open collection, the form starts with the last one', (
     tester,
   ) async {
-    phone(tester);
+    await phone(tester);
     final (app, _, beta) = await two(tester);
     await showApp(tester, app);
     await tap(tester, cover('Beta'));
