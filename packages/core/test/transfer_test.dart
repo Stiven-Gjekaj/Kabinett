@@ -154,6 +154,19 @@ void main() {
       expect(archive.map((f) => f.name), contains('photos/$hash.jpg'));
     });
 
+    test('holds a type with many hidden fields as a file that opens', () async {
+      await app.library.installType(
+        manyHiddenFields().copyWith(
+          id: '44444444-4444-4444-8444-444444444444',
+          name: 'Many',
+        ),
+      );
+      await exportBundle(app.store, app.photos, zip, work: app.work);
+      final archive = ZipDecoder().decodeBytes(zip.readAsBytesSync());
+      final file = archive.firstWhere((f) => f.name.contains('44444444'));
+      expect(TypeDef.parse(utf8.decode(file.content)).thingFields, isNotEmpty);
+    });
+
     test('of the same data two times changes nothing', () async {
       final before = await app.store.fingerprint();
       for (var i = 0; i < 2; i++) {

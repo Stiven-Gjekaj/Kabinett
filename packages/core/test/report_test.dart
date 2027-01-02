@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -189,6 +190,130 @@ void main() {
       expect(String.fromCharCodes(bytes.take(5)), '%PDF-');
       final keep = Platform.environment['KEEP_REPORT'];
       if (keep != null) file.copySync(keep);
+    });
+
+    Uint8List font(String name) =>
+        File(p.join('..', '..', 'app', 'assets', 'fonts', name))
+            .readAsBytesSync();
+
+    /// Writes [items] as a PDF. Gives the number of pages and of words.
+    Future<(int pages, int words)> pdf(List<ReportItem> items) async {
+      final file = File(p.join(folder.path, 'report.pdf'));
+      await writePdf(
+        output: file,
+        title: 'T',
+        date: 'D',
+        items: items,
+        photoRoot: folder.path,
+        font: font('NotoSans-Regular.ttf'),
+        titleFont: font('Newsreader.ttf'),
+        fallback: [font('DroidSansFallback.ttf')],
+      );
+      final keep = Platform.environment['KEEP_REPORTS'];
+      if (keep != null) file.copySync(p.join(keep, '${items.hashCode}.pdf'));
+      final text = latin1.decode(file.readAsBytesSync());
+      var words = 0;
+      for (final match in RegExp(r'stream\r?\n').allMatches(text)) {
+        if (text.substring(0, match.start).endsWith('end')) continue;
+        final end = text.indexOf('endstream', match.end);
+        try {
+          final page = latin1.decode(
+            zlib.decode(latin1.encode(text.substring(match.end, end))),
+          );
+          words += RegExp(r'\]TJ|>Tj|\)Tj').allMatches(page).length;
+        } on FormatException {
+          // This is a picture or a font.
+        }
+      }
+      return (RegExp(r'/Type\s*/Page\b').allMatches(text).length, words);
+    }
+
+    ReportItem item({
+      String title = 'Title',
+      List<(String, String)> facts = const [],
+      List<ReportCopy> copies = const [],
+      List<String> photos = const [],
+    }) => ReportItem(
+      id: 'x',
+      title: title,
+      facts: facts,
+      copies: copies,
+      wanted: false,
+      photos: photos,
+    );
+
+    /// The title, the date, and the two counts. Each page adds its number.
+    const around = 1 + 2 + 2 + 2;
+
+    test('A PDF report has each copy of an item with 100 copies', () async {
+      final (pages, words) = await pdf([
+        item(
+          copies: [
+            for (var i = 0; i < 100; i++)
+              ReportCopy(
+                condition: 'Mint',
+                paid: const Money(399, 'EUR'),
+                acquired: '2026-01-01',
+              ),
+          ],
+        ),
+      ]);
+      expect(pages, greaterThan(5));
+      // The words of the title and the total, then of the four lines of a copy.
+      expect(words, around + 3 * pages + 1 + 4 + 100 * (4 + 2 + 4 + 3));
+    });
+
+    test('A PDF report has the full text of long facts', () async {
+      final hash = await PhotoFolder(folder)
+          .add(img.encodePng(img.Image(width: 60, height: 90)));
+      Future<int> wordsOf(ReportItem item) async {
+        final (pages, words) = await pdf([item]);
+        return words - around - 3 * pages;
+      }
+
+      final lines = ReportCopy(notes: List.filled(1200, 'line').join('\n'));
+      expect(await wordsOf(item(copies: [lines])), 1 + 1 + 1200);
+      final text = ReportCopy(notes: List.filled(4000, 'word').join(' '));
+      expect(await wordsOf(item(copies: [text])), 1 + 1 + 4000);
+      // The widest letters, next to three photos.
+      final wide = List.filled(60, 'W' * 16).join(' ');
+      expect(
+        await wordsOf(
+          item(
+            title: wide,
+            photos: [hash, hash, hash],
+            facts: [for (var i = 0; i < 60; i++) ('Fact', wide)],
+          ),
+        ),
+        60 + 60 * 61,
+      );
+    });
+
+    test('A report has the calculated facts of a copy', () async {
+      final type = TypeDef.fromJson(
+        typeJson()
+          ..['id'] = '33333333-3333-4333-8333-333333333333'
+          ..['copyFields'] = [
+            {'key': 'grade', 'label': 'Grade', 'kind': 'number'},
+            {
+              'key': 'score',
+              'label': 'Score',
+              'kind': 'calculated',
+              'formula': 'grade * 2 + double',
+            },
+          ],
+      );
+      final graded = await library.addCollection(type, 'Graded');
+      final id = await library.addThing(
+        graded,
+        {'name': 'A', 'power': 5},
+        copyFields: {'v:grade': 4},
+      );
+      final items = await reportItems(library, [id], const PageOptions());
+      expect(items.single.copies.single.facts, [
+        ('Grade', '4'),
+        ('Score', '18'),
+      ]);
     });
 
     test('The text of a wishlist has one line for each item', () async {

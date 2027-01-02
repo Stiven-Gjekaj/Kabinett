@@ -631,7 +631,7 @@ class _CsvScreenState extends State<CsvScreen> {
     final t = context.t;
     final plan = _plan;
     final problem = _problem;
-    final targets = csvColumns(widget.type);
+    final targets = csvTargets(widget.type);
     final sample = widget.table.rows.firstOrNull ?? const <String>[];
     return Scaffold(
       appBar: AppBar(title: Text(t.importCsv)),

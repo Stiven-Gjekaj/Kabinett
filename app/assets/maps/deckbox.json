@@ -29,7 +29,8 @@
       "to": "finish",
       "replace": {
         "foil": "Foil",
-        "etched": "Etched foil"
+        "etched": "Etched foil",
+        "": "Normal"
       }
     },
     {

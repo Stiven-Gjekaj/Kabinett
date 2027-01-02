@@ -180,4 +180,96 @@ Count,Tradelist Count,Name,Edition,Edition Code,Card Number,Condition,Language,F
       ]);
     });
   }
+
+  for (final (map, header, row) in const [
+    (
+      'moxfield.json',
+      'Count,Tradelist Count,Name,Edition,Collector Number,Foil,Language,'
+          'Last Modified,Proxy',
+      '1,0,Test Bolt,tst,7,,English,2026-01-01,False',
+    ),
+    (
+      'deckbox.json',
+      'Count,Tradelist Count,Name,Edition,Edition Code,Card Number,Foil,'
+          'Language',
+      '1,0,Test Bolt,Test Set,tst,7,,English',
+    ),
+  ]) {
+    test('A normal card of $map is the normal card that is there', () async {
+      final use = maps[map]!;
+      final store = await openStore();
+      addTearDown(store.close);
+      final library = Library(store);
+      final collection = await library.addCollection(byId[use.typeId]!, 'Test');
+      await library.addThing(collection, {
+        'name': 'Test Bolt',
+        'set_name': 'Test Set',
+        'set_code': 'tst',
+        'number': '7',
+        'finish': 'Normal',
+        'language': 'English',
+      });
+      final result = await CsvPlan.make(
+        library,
+        collection,
+        CsvTable.read(utf8.encode('$header\n$row\n')),
+        use,
+        const CsvOptions(currency: 'USD'),
+      );
+      expect(result.problems, isEmpty);
+      expect(result.rows.single.action, CsvAction.skip);
+    });
+  }
+
+  test('The user can choose each place that a map uses', () {
+    for (final MapEntry(key: name, value: map) in maps.entries) {
+      final places = [
+        for (final (_, target) in csvTargets(byId[map.typeId]!)) target,
+      ];
+      expect(places.toSet(), hasLength(places.length));
+      expect(
+        places,
+        containsAll(map.columns.map((c) => c.target).toSet()),
+        reason: name,
+      );
+    }
+  });
+
+  const games =
+      'objectname,objectid,collid,own,yearpublished,pricepaid,pp_currency,'
+      'currvalue,cv_currency';
+
+  test('A value of BoardGameGeek has its own currency', () async {
+    final (_, things, library) = await import(
+      'boardgamegeek.json',
+      '$games\nA,1,1,1,1999,20.00,USD,30.00,EUR\n'
+          'B,2,2,1,1999,20.00,USD,30.00,\n',
+    );
+    final values = {
+      for (final row in await library.db.select(library.db.copyValues).get())
+        row.copyId: row.currency,
+    };
+    final currencies = [
+      for (final thing in things)
+        for (final copy in await library.copiesOf(thing.id))
+          (copy.paidCurrency, values[copy.id]),
+    ];
+    expect(currencies, [('USD', 'EUR'), ('USD', 'USD')]);
+  });
+
+  test('A very old game of BoardGameGeek goes in', () async {
+    final (_, things, library) = await import(
+      'boardgamegeek.json',
+      '$games\nA,1,1,1,-2200,,,,\nB,2,2,1,700,,,,\nC,3,3,1,0,,,,\n'
+          'D,4,4,1,1999,,,,\n',
+    );
+    expect(
+      [
+        for (final thing in things)
+          (jsonDecode((await library.thing(thing.id))!.fieldValues)
+              as Map<String, Object?>)['year'],
+      ],
+      [null, '0700', null, '1999'],
+    );
+  });
 }

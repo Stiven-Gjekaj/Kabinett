@@ -41,8 +41,14 @@ Money? parseMoney(String typed, String currency) {
   }
   for (final MapEntry(:key, :value) in _symbols.entries) {
     if (!text.contains(key)) continue;
-    // A dollar can be of many countries, so keep the dollar that is selected.
-    if (key != r'$' || !currency.endsWith('D')) unit = value;
+    // A dollar can be of many countries, and a yuan has the sign of a yen. So
+    // keep the currency that is selected.
+    final fits = switch (key) {
+      r'$' => unit.endsWith('D'),
+      '¥' => unit == 'CNY',
+      _ => false,
+    };
+    if (!fits) unit = value;
     text = text.replaceAll(key, '').trim();
   }
   text = text.replaceAll(RegExp(r"[\s'\u00a0\u202f]"), '');
@@ -58,12 +64,15 @@ Money? parseMoney(String typed, String currency) {
     final after = number.length - mark - 1;
     final isRepeated = number[mark].allMatches(number).length > 1;
     final other = number[mark] == '.' ? ',' : '.';
-    if (!isRepeated && (after != 3 || digits == 3 || number.contains(other))) {
+    // A group of thousands cannot start with zero, so 0.500 is a half.
+    final isSmall = mark == 0 || number.startsWith('0');
+    if (!isRepeated &&
+        (after != 3 || digits == 3 || isSmall || number.contains(other))) {
       whole = number.substring(0, mark);
       part = number.substring(mark + 1);
     }
   }
-  if (!RegExp(r'^\d*$|^\d{1,3}(\.\d{3})+$|^\d{1,3}(,\d{3})+$')
+  if (!RegExp(r'^\d*$|^[1-9]\d{0,2}(\.\d{3})+$|^[1-9]\d{0,2}(,\d{3})+$')
       .hasMatch(whole)) {
     return null;
   }

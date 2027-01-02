@@ -328,4 +328,395 @@ void main() {
     final entries = await library.watchEntries(set).first;
     expect(entries.single.owned, isTrue);
   });
+
+  /// The export of the collection, with a change in the cells of some columns.
+  Future<String> edited(Map<String, String> cells) async {
+    final file = table(await exportCsv(library, collection));
+    String line(List<String> row) =>
+        row.map((cell) => '"${cell.replaceAll('"', '""')}"').join(',');
+    return [
+      line(file.headers),
+      for (final row in file.rows)
+        line([
+          for (final (i, cell) in row.indexed) cells[file.headers[i]] ?? cell,
+        ]),
+    ].join('\n');
+  }
+
+  test('A bad value that is left out does not erase the old value', () async {
+    final id = await library.addThing(
+      collection,
+      {'name': 'A', 'power': 5},
+      wanted: true,
+      copyFields: {
+        'paid': const Money(1250, 'EUR').toJson(),
+        'acquired': '2020-01-02',
+        'v:grade': 9,
+        'notes': 'Old',
+      },
+    );
+    const loose = CsvOptions(currency: 'EUR', leaveOutBadValues: true);
+    final result = await plan(
+      await edited({
+        'Power': 'five',
+        'Price paid': 'about 12',
+        'Date acquired': 'yesterday',
+        'Grade': 'good',
+        'On the wishlist': 'perhaps',
+        'Notes': '',
+      }),
+      options: loose,
+    );
+    expect(result.problems, hasLength(5));
+    await result.apply();
+    final thing = (await library.thing(id))!;
+    expect(jsonDecode(thing.fieldValues), containsPair('power', 5));
+    expect(thing.wanted, isTrue);
+    final copy = (await library.copiesOf(id)).single;
+    expect((copy.paidMinor, copy.acquired), (1250, '2020-01-02'));
+    expect(jsonDecode(copy.fieldValues), containsPair('grade', 9));
+    // An empty cell still erases its value.
+    expect(copy.notes, '');
+  });
+
+  test('The reader skips a line that names the separator', () {
+    for (final line in ['"sep=,"\r\n', 'sep=,\n', '"SEP=,"\n']) {
+      final file = table('${line}Name,Number\nA;b,1\n');
+      expect(file.headers, ['Name', 'Number'], reason: line);
+      expect(file.rows.single, ['A;b', '1'], reason: line);
+    }
+    expect(table('"sep=|"\nName|X\nA,b|1\n').rows.single, ['A,b', '1']);
+  });
+
+  test('The reader knows the signs of Excel on Windows', () {
+    final file = CsvTable.read(
+      Uint8List.fromList([
+        ...ascii.encode('Name;Price\nCollector'),
+        0x92,
+        ...ascii.encode('s '),
+        0x8a,
+        0xe9,
+        ...ascii.encode(';'),
+        0x80,
+        ...ascii.encode('12,50\n'),
+      ]),
+    );
+    expect(file.rows.single, ['Collector\u2019s \u0160\u00e9', '\u20ac12,50']);
+  });
+
+  /// Imports an export of the collection into a new, empty collection.
+  Future<String> copyOfAll() async {
+    final file = table(await exportCsv(library, collection));
+    final other = await library.addCollection(cardType(), 'Other');
+    final result = await CsvPlan.make(
+      library,
+      other,
+      file,
+      CsvMap.guess(cardType(), file.headers),
+      euro,
+    );
+    expect(result.problems, isEmpty);
+    await result.apply();
+    return other;
+  }
+
+  test('Two items with one identity stay two items', () async {
+    const same = {
+      'set_name': 'Base',
+      'number': '1',
+      'variant': 'Holo',
+      'language': 'English',
+    };
+    final a = await library.addThing(collection, {'name': 'A', ...same});
+    await library.addCopy(a);
+    await library.addThing(collection, {'name': 'B', ...same});
+    final other = await copyOfAll();
+    final made = await store.db
+        .queryThings(ThingQuery(collectionId: other))
+        .get();
+    expect(made.map((t) => (t.title, t.copies)), [('A', 2), ('B', 1)]);
+    // An item that was there before the import is still the same item.
+    final file = table(await exportCsv(library, collection));
+    final again = await CsvPlan.make(
+      library,
+      other,
+      file,
+      CsvMap.guess(cardType(), file.headers),
+      euro,
+    );
+    expect(again.count(CsvAction.skip), 3);
+  });
+
+  test('An item with a copy stays on the wishlist', () async {
+    final id = await library.addThing(collection, {'name': 'A'});
+    await library.addCopy(id);
+    await store.write([
+      Edit(RecordKind.thing, id, {'wanted': true}),
+    ]);
+    final other = await copyOfAll();
+    final thing =
+        (await store.db.queryThings(ThingQuery(collectionId: other)).get())
+            .single;
+    expect((thing.copies, thing.wanted), (2, true));
+  });
+
+  /// The export of the collection without some columns.
+  Future<String> without(Set<String> columns) async {
+    final file = table(await exportCsv(library, collection));
+    return [
+      for (final row in [file.headers, ...file.rows])
+        [
+          for (final (i, cell) in row.indexed)
+            if (!columns.contains(file.headers[i]))
+              '"${cell.replaceAll('"', '""')}"',
+        ].join(','),
+    ].join('\n');
+  }
+
+  test('A file without the copy ids adds no copy', () async {
+    final one = await library.addThing(
+      collection,
+      {'name': 'One'},
+      copyFields: {'condition': 'Mint'},
+    );
+    final two = await library.addThing(
+      collection,
+      {'name': 'Two'},
+      copyFields: {'condition': 'Mint'},
+    );
+    await library.addCopy(two, fields: {'condition': 'Played'});
+    final text = await without({'Copy id'});
+    final same = await plan(text);
+    expect((same.newCopies, same.isEmpty), (0, true));
+    expect(same.problems, isEmpty);
+
+    // The one copy of an item can change. Of two copies, no one is the right
+    // one.
+    final next = await plan(text.replaceAll('Mint', 'Poor'));
+    expect(next.newCopies, 0);
+    expect(next.count(CsvAction.fail), 0);
+    expect(next.problems.single.column, 'Copy id');
+    await next.apply();
+    expect((await library.copiesOf(one)).single.condition, 'Poor');
+    expect((await library.copiesOf(two)).map((c) => c.condition).toSet(), {
+      'Mint',
+      'Played',
+    });
+  });
+
+  test('A copy id that does not fit gives a problem', () async {
+    final id = await library.addThing(
+      collection,
+      {'name': 'A'},
+      copyFields: {'condition': 'Mint'},
+    );
+    final copy = (await library.copiesOf(id)).single.id;
+    final strange = await plan(
+      await edited({'Copy id': newId(), 'Name': 'B', 'Condition': 'Poor'}),
+    );
+    expect(strange.problems.single.column, 'Copy id');
+    expect(strange.newCopies, 0);
+    await strange.apply();
+    expect((await library.thing(id))!.title, 'B');
+    expect((await library.copiesOf(id)).single.condition, 'Mint');
+
+    final text = await exportCsv(library, collection);
+    final twice = await plan(
+      '$text${table(text).rows.single.map((c) => '"$c"').join(',')}\n',
+    );
+    expect(twice.problems.single.line, 3);
+    expect(twice.problems.single.value, copy);
+  });
+
+  test('A changed value becomes a new value of the copy', () async {
+    Future<List<(String, int, String)>> valuesOf(String copy) async => [
+      for (final row in await store.db.select(store.db.copyValues).get())
+        if (row.copyId == copy) (row.date, row.minor, row.currency),
+    ]..sort((a, b) => a.$1.compareTo(b.$1));
+
+    final id = await library.addThing(
+      collection,
+      {'name': 'A'},
+      copyFields: {'paid': const Money(500, 'EUR').toJson()},
+    );
+    final copy = (await library.copiesOf(id)).single.id;
+    final today = TestWall().now.toLocal().toIso8601String().substring(0, 10);
+    await library.addValue(copy, const Money(1000, 'USD'), date: '2026-02-01');
+    // A cell with no currency keeps the currency of the old value.
+    await (await plan(await edited({'Value': '99.00'}))).apply();
+    expect(await valuesOf(copy), [
+      ('2026-02-01', 1000, 'USD'),
+      (today, 9900, 'USD'),
+    ]);
+    expect((await plan(await exportCsv(library, collection))).isEmpty, isTrue);
+
+    // A day has one value, so the last import of the day wins.
+    await (await plan(await edited({'Value': '98.00 USD'}))).apply();
+    expect((await valuesOf(copy)).last, (today, 9800, 'USD'));
+    expect(await valuesOf(copy), hasLength(2));
+
+    // A new row for one more copy keeps its value and its number of copies.
+    final more = await plan(
+      '${await edited({'Copy id': '', 'Value': '7.00 EUR'})}\n',
+    );
+    await more.apply();
+    final added = (await library.copiesOf(id)).where((c) => c.id != copy);
+    expect((await valuesOf(added.single.id)).single.$2, 700);
+  });
+
+  test('A bad number of copies adds no copy to an item', () async {
+    final id = await library.addThing(collection, {'name': 'A'});
+    final result = await plan(
+      'Thing id,Copy id,Name,Quantity\n$id,,A,many\n',
+      options: const CsvOptions(currency: 'EUR', leaveOutBadValues: true),
+    );
+    expect(result.problems.single.column, 'Quantity');
+    expect(result.newCopies, 0);
+  });
+
+  test('A number of copies does not change the copies of an item', () async {
+    final id = await library.addThing(collection, {'name': 'A'});
+    final copy = (await library.copiesOf(id)).single.id;
+    final result = await plan(
+      'Thing id,Copy id,Name,Number of copies\n'
+      '$id,$copy,A,3\n'
+      '$id,$copy,A,1\n'
+      '$id,,A,2\n',
+      map: const CsvMap(
+        id: 'x',
+        name: 'X',
+        typeId: cardTypeId,
+        needs: [],
+        columns: [
+          CsvColumn('Thing id', '_thing'),
+          CsvColumn('Copy id', '_copy'),
+          CsvColumn('Name', 'name'),
+          CsvColumn('Number of copies', '_quantity'),
+        ],
+      ),
+    );
+    final problem = result.problems.first;
+    expect((problem.line, problem.column), (2, 'Number of copies'));
+    expect(result.newCopies, 2);
+  });
+
+  test('A tag with a comma, a quotation mark, or a long name stays', () async {
+    final id = await library.addThing(collection, {'name': 'A'});
+    final names = ['Smith, John', 'a; b', 'the "best", 1', '"q"', 'L' * 300];
+    for (final name in [...names, 'Plain']) {
+      await library.setTag([id], await library.tag(name), true);
+    }
+    final text = await exportCsv(library, collection);
+    final again = await plan(text);
+    expect(again.problems, isEmpty);
+    expect(again.isEmpty, isTrue);
+
+    // A different library gets the same tags.
+    final second = await openStore();
+    addTearDown(second.close);
+    final other = Library(second);
+    final there = await other.addCollection(cardType(), 'Cards');
+    final file = table(text);
+    await (await CsvPlan.make(
+      other,
+      there,
+      file,
+      CsvMap.guess(cardType(), file.headers),
+      euro,
+    )).apply();
+    final made = await second.db.select(second.db.tags).get();
+    expect(made.map((t) => t.name).toSet(), {...names, 'Plain'});
+  });
+
+  test('The tags of a different app keep their rule', () async {
+    final id = await library.addThing(collection, {'name': 'Old'});
+    await library.setTag([id], await library.tag('Smith, John'), true);
+    await (await plan(
+      'Name,Tags\nA,"x; y,z"\nB,"Smith, John"\nC,"12"" disc, x"\n',
+    )).apply();
+    final tags = await store.db.select(store.db.tags).get();
+    expect(tags.map((t) => t.name).toSet(), {
+      'Smith, John', 'x', 'y', 'z', '12" disc', //
+    });
+    final long = await plan('Name,Tags\nD,${'x' * 1001}\n');
+    expect(long.problems.single.column, 'Tags');
+  });
+
+  test('A very long cell of tags is a problem of its row', () async {
+    final result = await plan('Name,Tags\nA,"""${'a' * 3000000}"\nB,x\n');
+    expect(result.problems.single.line, 2);
+    expect(result.count(CsvAction.add), 1);
+  });
+
+  test('A place with a slash in its name stays', () async {
+    final shelf = await library.addLocation('Shelf A / B');
+    final box = await library.addLocation('Box', parent: shelf);
+    final id = await library.addThing(
+      collection,
+      {'name': 'A'},
+      copyFields: {'location': box},
+    );
+    expect((await plan(await exportCsv(library, collection))).isEmpty, isTrue);
+
+    // A new place goes into the place that is there.
+    await (await plan(await edited({'Location': 'shelf a / b / Drawer / 1'})))
+        .apply();
+    final all = {
+      for (final row in await store.db.select(store.db.locations).get())
+        row.id: row,
+    };
+    expect(all, hasLength(4));
+    final at = (await library.copiesOf(id)).single.locationId;
+    expect(Library.pathOf(at, all), ['Shelf A / B', 'Drawer', '1']);
+  });
+
+  test('Of two places with one text, the copy keeps its own', () async {
+    final whole = await library.addLocation('A / B');
+    final a = await library.addLocation('A');
+    final b = await library.addLocation('B', parent: a);
+    for (final place in [whole, b]) {
+      await library.addThing(
+        collection,
+        {'name': place},
+        copyFields: {'location': place},
+      );
+    }
+    expect((await plan(await exportCsv(library, collection))).isEmpty, isTrue);
+  });
+
+  /// A type with a calculated fact of a copy.
+  TypeDef gradedType() => TypeDef.fromJson(
+    typeJson()
+      ..['id'] = '33333333-3333-4333-8333-333333333333'
+      ..['copyFields'] = [
+        {'key': 'grade', 'label': 'Grade', 'kind': 'number'},
+        {
+          'key': 'score',
+          'label': 'Score',
+          'kind': 'calculated',
+          'formula': 'grade * 2 + double',
+        },
+      ],
+  );
+
+  test('An export has the calculated facts of a copy', () async {
+    final graded = await library.addCollection(gradedType(), 'Graded');
+    await library.addThing(
+      graded,
+      {'name': 'A', 'power': 5},
+      copyFields: {'v:grade': 4},
+    );
+    await library.addThing(graded, {'name': 'B', 'power': 5}, copies: 0);
+    final file = table(await exportCsv(library, graded));
+    final at = file.headers.indexOf('Score');
+    expect(file.rows.map((row) => row[at]), ['18', '']);
+    final again = await CsvPlan.make(
+      library,
+      graded,
+      file,
+      CsvMap.guess(gradedType(), file.headers),
+      euro,
+    );
+    expect(again.isEmpty, isTrue);
+  });
 }

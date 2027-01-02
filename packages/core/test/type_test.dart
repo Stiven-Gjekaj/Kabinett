@@ -256,6 +256,109 @@ void main() {
     expect(type.calculate({'name': 'x'})['a'], null);
   });
 
+  /// A type with [count] calculated fields after the field `power`.
+  TypeDef chain(int count, String Function(String before) formula) {
+    final json = typeJson();
+    (json['thingFields']! as List<Object?>).addAll([
+      for (var i = 0; i < count; i++)
+        {
+          'key': 'f$i',
+          'label': 'F$i',
+          'kind': 'calculated',
+          'formula': formula(i == 0 ? 'power' : 'f${i - 1}'),
+        },
+    ]);
+    return TypeDef.fromJson(json);
+  }
+
+  test('The longest chain of formulas calculates each field one time', () {
+    final type = chain(53, (before) => '$before + $before');
+    final watch = Stopwatch()..start();
+    expect(type.calculate({'power': 1})['f52'], 1 << 53);
+    expect(watch.elapsedMilliseconds, lessThan(1000));
+  }, timeout: const Timeout(Duration(seconds: 10)));
+
+  test('A chain of long formulas has a result', () {
+    final type = chain(53, (before) => '$before${' +1' * 160}');
+    expect(type.calculate({'power': 1})['f52'], 1 + 53 * 160);
+  });
+
+  test('The order of the fields does not change a result', () {
+    const fields = [
+      FieldDef(key: 'n', label: 'N', kind: FieldKind.number),
+      // These two are a circle, and the third one only reads it.
+      FieldDef(
+        key: 'a',
+        label: 'A',
+        kind: FieldKind.calculated,
+        formula: 'b & "x"',
+      ),
+      FieldDef(
+        key: 'b',
+        label: 'B',
+        kind: FieldKind.calculated,
+        formula: 'a & "y"',
+      ),
+      FieldDef(
+        key: 'c',
+        label: 'C',
+        kind: FieldKind.calculated,
+        formula: 'a & "z"',
+      ),
+      FieldDef(
+        key: 'd',
+        label: 'D',
+        kind: FieldKind.calculated,
+        formula: 'e + 1',
+      ),
+      FieldDef(
+        key: 'e',
+        label: 'E',
+        kind: FieldKind.calculated,
+        formula: 'n * 2',
+      ),
+    ];
+    for (final order in [fields, fields.reversed.toList()]) {
+      final type = cardType().copyWith(thingFields: order);
+      expect(type.calculate({'n': 2}), {
+        'n': 2,
+        'a': null,
+        'b': null,
+        'c': 'z',
+        'd': 5,
+        'e': 4,
+      });
+    }
+  });
+
+  test('A formula of a copy reads the item and its formulas', () {
+    final type = cardType().copyWith(
+      copyFields: const [
+        FieldDef(key: 'grade', label: 'G', kind: FieldKind.number),
+        FieldDef(
+          key: 'sum',
+          label: 'S',
+          kind: FieldKind.calculated,
+          formula: 'double + grade',
+        ),
+      ],
+    );
+    expect(
+      type.calculate({'grade': 1}, thingValues: {'power': 4}, forCopy: true),
+      {'grade': 1, 'sum': 9},
+    );
+  });
+
+  test('A number that is not finite does not fit, and it gives no error', () {
+    for (final kind in [FieldKind.number, FieldKind.rating]) {
+      final field = FieldDef(key: 'k', label: 'K', kind: kind);
+      for (final text in ['NaN', 'Infinity', '-Infinity', '1e999', '0x10']) {
+        expect(field.convert(text), isNull, reason: '$kind $text');
+      }
+      expect(field.convert('3'), 3);
+    }
+  });
+
   group('checklist', () {
     Map<String, Object?> json() => {
       'checklistVersion': 1,
@@ -337,5 +440,50 @@ void main() {
     expect(field.convert('2020-01-05 10:40:35'), '2020-01-05');
     expect(field.convert('Smarch 2013'), isNull);
     expect(field.convert('February 30, 2013'), isNull);
+  });
+
+  test('An option with a comma stays one option', () {
+    const field = FieldDef(
+      key: 'state',
+      label: 'State',
+      kind: FieldKind.multiChoice,
+      options: ['Open', 'Open, displayed', 'Boxed', 'A; b, c'],
+    );
+    expect(field.convert('Open, displayed; Boxed'), [
+      'Open, displayed',
+      'Boxed',
+    ]);
+    expect(field.convert('Boxed, open'), ['Boxed', 'Open']);
+    expect(field.convert('a; b, c;Open'), ['A; b, c', 'Open']);
+    expect(field.convert('Open, sold'), isNull);
+  });
+
+  test('a file of a type leaves out the hidden fields that nothing uses', () {
+    final type = manyHiddenFields();
+    final file = TypeDef.parse(type.toFileText());
+    expect(file.thingFields.where((f) => f.hidden).map((f) => f.key), [
+      'old_a',
+      'old_b',
+      'used',
+    ]);
+    expect(file.visibleThingFields, hasLength(8));
+    expect(file.copyFields.map((f) => f.key), ['grade']);
+    // The library keeps all fields, with their values.
+    expect(type.toJson()['thingFields'], hasLength(81));
+  });
+
+  test('a file of a type keeps a hidden field that a source fills', () {
+    final json = typeJson();
+    field(json, 5)['hidden'] = true;
+    json['thingFields'] = (json['thingFields']! as List<Object?>)..removeLast();
+    final source = lookup();
+    (source['search']! as Map<String, Object?>)['fields'] = {
+      'name': 'name',
+      'power': 'power',
+    };
+    json['lookup'] = source;
+    final type = TypeDef.fromJson(json);
+    final file = TypeDef.parse(type.toFileText());
+    expect(jsonEncode(file.toJson()), jsonEncode(type.toJson()));
   });
 }

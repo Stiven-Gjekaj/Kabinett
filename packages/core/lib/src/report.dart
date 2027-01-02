@@ -149,14 +149,16 @@ Future<List<ReportItem>> reportItems(
       (photos[row.ownerId] ??= []).add(row.hash);
     }
   }
-  List<(String, String)> facts(Iterable<FieldDef> fields, String json) {
-    final all = jsonDecode(json) as Map<String, Object?>;
-    return [
-      for (final field in fields)
-        if (field.display(all[field.key]) case final text when text.isNotEmpty)
-          (field.label, text),
-    ];
-  }
+  Map<String, Object?> read(String json) =>
+      jsonDecode(json) as Map<String, Object?>;
+  List<(String, String)> facts(
+    Iterable<FieldDef> fields,
+    Map<String, Object?> all,
+  ) => [
+    for (final field in fields)
+      if (field.display(all[field.key]) case final text when text.isNotEmpty)
+        (field.label, text),
+  ];
 
   return [
     for (final id in things)
@@ -168,7 +170,7 @@ Future<List<ReportItem>> reportItems(
             wanted: thing.wanted,
             facts: facts(
               type.visibleThingFields.where((f) => f.key != type.title),
-              thing.fieldValues,
+              read(thing.fieldValues),
             ),
             copies: [
               for (final copy in copies[id] ?? const <CopyRow>[])
@@ -190,7 +192,14 @@ Future<List<ReportItem>> reportItems(
                       : Library.pathOf(copy.locationId, locations).join(' / '),
                   borrower: loans[copy.id],
                   notes: options.notes ? copy.notes : '',
-                  facts: facts(type.visibleCopyFields, copy.fieldValues),
+                  facts: facts(
+                    type.visibleCopyFields,
+                    type.calculate(
+                      read(copy.fieldValues),
+                      thingValues: read(thing.fieldValues),
+                      forCopy: true,
+                    ),
+                  ),
                 ),
             ],
             photos: {
@@ -284,27 +293,37 @@ Future<void> Function(Report) _pdfJob(
   const quiet = PdfColor.fromInt(0xff6a665e);
   final heading = pw.TextStyle(font: serif, fontFallback: others, fontSize: 13);
   final document = pw.Document(title: title, creator: 'Kabinett');
+  const margin = pw.EdgeInsets.fromLTRB(48, 44, 48, 40);
+  final pageWidth = PdfPageFormat.a4.width - margin.horizontal;
 
-  pw.Widget facts(List<(String, String)> rows) => pw.Column(
-    crossAxisAlignment: pw.CrossAxisAlignment.start,
-    children: [
-      for (final (label, value) in rows)
+  /// One fact, in pieces of some lines. Each piece has its largest height.
+  List<(pw.Widget, double)> fact(String label, String value, double width) => [
+    for (final (i, (text, lines)) in _pieces(
+      '$label  $value',
+      width / 9,
+      _maxLines,
+    ).indexed)
+      (
         pw.Padding(
           padding: const pw.EdgeInsets.only(top: 2),
           child: pw.RichText(
             text: pw.TextSpan(
               children: [
+                if (i == 0)
+                  pw.TextSpan(
+                    text: '$label  ',
+                    style: const pw.TextStyle(color: quiet),
+                  ),
                 pw.TextSpan(
-                  text: '$label  ',
-                  style: const pw.TextStyle(color: quiet),
+                  text: i == 0 ? text.substring(label.length + 2) : text,
                 ),
-                pw.TextSpan(text: _short(value)),
               ],
             ),
           ),
         ),
-    ],
-  );
+        2 + 12.5 * lines,
+      ),
+  ];
 
   final widgets = <pw.Widget>[];
   for (final (i, item) in items.indexed) {
@@ -326,43 +345,79 @@ Future<void> Function(Report) _pdfJob(
         ),
       );
     }
-    widgets.add(
-      pw.Container(
-        padding: const pw.EdgeInsets.symmetric(vertical: 10),
-        decoration: const pw.BoxDecoration(
-          border: pw.Border(
-            bottom: pw.BorderSide(
-              color: PdfColor.fromInt(0xffd8d2c4),
-              width: .5,
-            ),
+    final left = 82.0 * images.length;
+    final width = pageWidth - left;
+    final parts = [
+      [
+        for (final (text, lines) in _pieces(item.title, width / 13, 20))
+          (pw.Text(text, style: heading), 19.0 * lines),
+        for (final (label, value) in item.facts) ...fact(label, value, width),
+      ],
+      for (final (n, copy) in item.copies.indexed)
+        [
+          (pw.SizedBox(height: 6), 6.0),
+          for (final (label, value) in [
+            if (item.copies.length > 1)
+              ('Copy', '${n + 1} of ${item.copies.length}'),
+            ..._copyFacts(copy),
+          ])
+            ...fact(label, value, width),
+        ],
+    ];
+    // A page cannot split a block. The first block holds all that fits, so a
+    // small item stays on one page. Then each copy is a block of its own, and
+    // each fact of a copy that is higher than a block.
+    final blocks = [<pw.Widget>[]];
+    var room = _maxBlock;
+    for (final part in parts) {
+      final height = part.fold(0.0, (sum, line) => sum + line.$2);
+      final isHigh = height > _maxBlock;
+      if (blocks.last.isNotEmpty && (blocks.length > 1 || height > room)) {
+        blocks.add([]);
+        room = _maxBlock;
+      }
+      for (final (line, height) in part) {
+        if (height > room || (isHigh && blocks.length > 1)) {
+          blocks.add([]);
+          room = _maxBlock;
+        }
+        blocks.last.add(line);
+        room -= height;
+      }
+    }
+    for (final (n, lines) in blocks.indexed) {
+      final isLast = n == blocks.length - 1;
+      widgets.add(
+        pw.Container(
+          padding: pw.EdgeInsets.only(
+            top: n == 0 ? 10 : 0,
+            bottom: isLast ? 10 : 0,
+          ),
+          decoration: isLast
+              ? const pw.BoxDecoration(
+                  border: pw.Border(
+                    bottom: pw.BorderSide(
+                      color: PdfColor.fromInt(0xffd8d2c4),
+                      width: .5,
+                    ),
+                  ),
+                )
+              : null,
+          child: pw.Row(
+            crossAxisAlignment: pw.CrossAxisAlignment.start,
+            children: [
+              if (n == 0) ...images else pw.SizedBox(width: left),
+              pw.Expanded(
+                child: pw.Column(
+                  crossAxisAlignment: pw.CrossAxisAlignment.start,
+                  children: lines,
+                ),
+              ),
+            ],
           ),
         ),
-        child: pw.Row(
-          crossAxisAlignment: pw.CrossAxisAlignment.start,
-          children: [
-            ...images,
-            pw.Expanded(
-              child: pw.Column(
-                crossAxisAlignment: pw.CrossAxisAlignment.start,
-                children: [
-                  pw.Text(_short(item.title), style: heading),
-                  facts(item.facts),
-                  for (final (n, copy) in item.copies.indexed)
-                    pw.Padding(
-                      padding: const pw.EdgeInsets.only(top: 6),
-                      child: facts([
-                        if (item.copies.length > 1)
-                          ('Copy', '${n + 1} of ${item.copies.length}'),
-                        ..._copyFacts(copy),
-                      ]),
-                    ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
+      );
+    }
     report(0.5 * i / items.length);
   }
   final copies = items.expand((item) => item.copies);
@@ -371,7 +426,7 @@ Future<void> Function(Report) _pdfJob(
       theme: theme,
       maxPages: 5000,
       pageFormat: PdfPageFormat.a4,
-      margin: const pw.EdgeInsets.fromLTRB(48, 44, 48, 40),
+      margin: margin,
       footer: (context) => pw.Align(
         alignment: pw.Alignment.centerRight,
         child: pw.Text(
@@ -382,7 +437,7 @@ Future<void> Function(Report) _pdfJob(
       build: (context) => [
         pw.Text(title, style: heading.copyWith(fontSize: 22)),
         pw.SizedBox(height: 4),
-        facts([
+        for (final (label, value) in [
           ('Date', date),
           ('Items', '${items.length}'),
           ('Copies', '${copies.length}'),
@@ -392,7 +447,8 @@ Future<void> Function(Report) _pdfJob(
           if (_sum(copies.map((c) => c.value)) case final sum
               when sum.isNotEmpty)
             ('Total value', sum),
-        ]),
+        ])
+          for (final (line, _) in fact(label, value, pageWidth)) line,
         pw.SizedBox(height: 10),
         ...widgets,
       ],
@@ -404,9 +460,59 @@ Future<void> Function(Report) _pdfJob(
   report(1);
 };
 
-/// One item must fit on one page.
-String _short(String text) =>
-    text.length > 1200 ? '${text.substring(0, 1200)}...' : text;
+/// The largest height of a block. A page has room for 745 points.
+const _maxBlock = 560.0;
+const _maxLines = 30;
+
+/// Splits a text at the ends of its lines, so that a piece has [maxLines] or
+/// fewer. A line has the width of [ems] letters "M".
+///
+/// The number of lines is an estimate that is a little too high.
+List<(String, int lines)> _pieces(String text, double ems, int maxLines) {
+  final out = <(String, int)>[];
+  var start = 0;
+  var lines = 1;
+  var used = 0.0;
+  var word = 0.0;
+  var wordAt = 0;
+  void newLine(int at, int next) {
+    if (lines == maxLines) {
+      out.add((text.substring(start, at), lines));
+      start = next;
+      lines = 0;
+    }
+    lines++;
+  }
+
+  var at = 0;
+  for (final rune in text.runes) {
+    if (rune == 0x0a) {
+      newLine(at, at + 1);
+      used = word = 0;
+    } else if (rune == 0x20 || rune == 0x09 || rune == 0x0d) {
+      used += .3;
+      word = 0;
+    } else {
+      final width = _narrow.contains(rune) ? .65 : 1.0;
+      if (word == 0) wordAt = at;
+      used += width;
+      word += width;
+      if (used > ems) {
+        // The word goes to the next line, if it is not as long as a line.
+        if (word > ems) {
+          wordAt = at;
+          word = width;
+        }
+        newLine(wordAt, wordAt);
+        used = word;
+      }
+    }
+    at += rune > 0xffff ? 2 : 1;
+  }
+  return out..add((text.substring(start), lines));
+}
+
+final _narrow = 'abcdefghijklnopqrstuvxyz0123456789.,:;-/()'.codeUnits.toSet();
 
 /// Writes a web page that is one file. It has no script and loads nothing.
 Future<void> writeWebPage({

@@ -33,8 +33,32 @@ void main() {
     check('9999999999999', null);
   });
 
+  test('A group of thousands does not start with zero', () {
+    int? minor(String typed, [String unit = 'EUR']) =>
+        parseMoney(typed, unit)?.minor;
+    expect(minor('0.500'), 50);
+    expect(minor('0,050'), 5);
+    expect(minor('.500'), 50);
+    expect(minor('-0.500'), -50);
+    expect(minor('0.125'), null);
+    expect(minor('0.500.000'), null);
+    expect(minor('0.500', 'JPY'), null);
+    expect(minor('0.500', 'KWD'), 500);
+    expect(minor('1.500'), 150000);
+    expect(minor('10.500'), 1050000);
+  });
+
   test('An Australian dollar stays an Australian dollar', () {
     expect(parseMoney(r'$5', 'AUD')!.currency, 'AUD');
+  });
+
+  test('A sign of more than one currency keeps the selected currency', () {
+    expect(parseMoney('¥50', 'CNY'), const Money(5000, 'CNY'));
+    expect(parseMoney('¥50', 'JPY'), const Money(50, 'JPY'));
+    expect(parseMoney('¥50', 'EUR'), const Money(50, 'JPY'));
+    // The code next to the amount is clearer than the sign.
+    expect(parseMoney('¥50 CNY', 'EUR'), const Money(5000, 'CNY'));
+    expect(parseMoney(r'CAD $5', 'EUR'), const Money(500, 'CAD'));
   });
 
   test('An amount goes to text and back', () {
