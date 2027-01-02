@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 import 'dart:isolate';
 
 /// The user stopped a long job.
@@ -34,10 +35,14 @@ void _ignore(double part) {}
 ///
 /// [work] must not hold on to an object that an isolate cannot send. Make the
 /// closure in a static function that gets only plain values.
+///
+/// A stop ends the isolate at once, and its `finally` blocks do not run. So
+/// this function deletes the [parts], the files of a job that did not finish.
 Future<T> runJob<T>(
   FutureOr<T> Function(Report report) work, {
   Report? onProgress,
   Cancel? cancel,
+  List<String> parts = const [],
 }) async {
   cancel?.check();
   final port = ReceivePort();
@@ -49,19 +54,29 @@ Future<T> runJob<T>(
     onExit: port.sendPort,
   );
   final report = onProgress ?? _ignore;
+  Timer? longest;
   final events = port.listen((message) {
     switch (message) {
       case final double part:
         report(part);
       case (:final T value):
-        if (!result.isCompleted) result.complete(value);
+        if (result.isCompleted) break;
+        if (cancel?.isStopped ?? false) {
+          result.completeError(const CancelledException());
+        } else {
+          result.complete(value);
+        }
       case (:final Object error, :final String trace):
         if (!result.isCompleted) {
           result.completeError(error, StackTrace.fromString(trace));
         }
       case null:
         if (!result.isCompleted) {
-          result.completeError(StateError('The job stopped without a result'));
+          result.completeError(
+            cancel?.isStopped ?? false
+                ? const CancelledException()
+                : StateError('The job stopped without a result'),
+          );
         }
     }
   });
@@ -69,12 +84,28 @@ Future<T> runJob<T>(
     cancel?.stopped.then((_) {
       if (result.isCompleted) return;
       isolate.kill(priority: Isolate.immediate);
-      result.completeError(const CancelledException());
+      // The job can still write until it is gone. A long call into the system
+      // can hold it, and the user does not wait for that.
+      longest = Timer(const Duration(seconds: 2), () {
+        if (!result.isCompleted) {
+          result.completeError(const CancelledException());
+        }
+      });
     }),
   );
   try {
     return await result.future;
+  } catch (_) {
+    for (final part in parts) {
+      try {
+        await File(part).delete();
+      } on FileSystemException {
+        // It is not there, or the system still holds it.
+      }
+    }
+    rethrow;
   } finally {
+    longest?.cancel();
     await events.cancel();
     port.close();
   }

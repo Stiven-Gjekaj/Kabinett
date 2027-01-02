@@ -54,6 +54,7 @@ Future<void> exportBundle(
       _writeJob(copy.path, photos.root.path, zip.path, DateTime.now()),
       onProgress: onProgress,
       cancel: cancel,
+      parts: [_dataOf(zip.path)],
     );
     if (password == null) {
       await zip.copy(output.path);
@@ -67,6 +68,9 @@ Future<void> exportBundle(
   }
 }
 
+/// The data has no password while the job writes it.
+String _dataOf(String zip) => '$zip.json';
+
 void Function(Report) _writeJob(
   String snapshotPath,
   String photoRoot,
@@ -74,7 +78,7 @@ void Function(Report) _writeJob(
   DateTime made,
 ) => (report) {
   final photos = PhotoFolder(Directory(photoRoot));
-  final data = File('$output.json');
+  final data = File(_dataOf(output));
   final zip = ZipFileEncoder()..create(output, level: 6);
   try {
     final sink = data.openSync(mode: FileMode.write);

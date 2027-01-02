@@ -284,6 +284,37 @@ void main() {
       expect(app.work.listSync(), isEmpty);
     });
 
+    test('that the user stops leaves no file', () async {
+      await app.library.addThings(cards, [
+        for (var i = 0; i < 5000; i++)
+          (
+            values: <String, Object?>{'name': 'Card $i', 'set_name': 'x' * 300},
+            copies: 1,
+            wanted: false,
+            copyFields: const <String, Object?>{},
+          ),
+      ]);
+      final cancel = Cancel();
+      var files = 0;
+      await expectLater(
+        exportBundle(
+          app.store,
+          app.photos,
+          File('${app.folder.path}/out.zip'),
+          work: app.work,
+          cancel: cancel,
+          onProgress: (_) {
+            files = app.work.listSync().length;
+            cancel.stop();
+          },
+        ),
+        throwsA(isA<CancelledException>()),
+      );
+      // The copy of the database, the zip, and the data.
+      expect(files, 3);
+      expect(app.work.listSync(), isEmpty);
+    });
+
     test('with a fault in the last step leaves the data as it was', () async {
       final other = await TestApp.open(wall);
       await other.store.db.customStatement(

@@ -235,6 +235,8 @@ String _sum(Iterable<Money?> money) {
   ].join(', ');
 }
 
+String _partOf(String output) => '$output.part';
+
 /// Writes the insurance report as a PDF file.
 ///
 /// [font] and [bold] are TrueType fonts. The fonts inside PDF know only the
@@ -263,6 +265,7 @@ Future<void> writePdf({
   ),
   onProgress: onProgress,
   cancel: cancel,
+  parts: [_partOf(output.path)],
 );
 
 Future<void> Function(Report) _pdfJob(
@@ -454,7 +457,7 @@ Future<void> Function(Report) _pdfJob(
       ],
     ),
   );
-  final part = File('$output.part');
+  final part = File(_partOf(output));
   await part.writeAsBytes(await document.save());
   await part.rename(output);
   report(1);
@@ -528,6 +531,7 @@ Future<void> writeWebPage({
   _pageJob(output.path, title, subtitle, items, photoRoot, photoRatio),
   onProgress: onProgress,
   cancel: cancel,
+  parts: [_partOf(output.path)],
 );
 
 Future<void> Function(Report) _pageJob(
@@ -539,7 +543,7 @@ Future<void> Function(Report) _pageJob(
   double ratio,
 ) => (report) async {
   final photos = PhotoFolder(Directory(photoRoot));
-  final part = File('$output.part');
+  final part = File(_partOf(output));
   final out = part.openWrite();
   String safe(String text) => const HtmlEscape().convert(text);
   try {
