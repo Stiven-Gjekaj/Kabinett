@@ -41,8 +41,14 @@ Money? parseMoney(String typed, String currency) {
   }
   for (final MapEntry(:key, :value) in _symbols.entries) {
     if (!text.contains(key)) continue;
-    // A dollar can be of many countries, so keep the dollar that is selected.
-    if (key != r'$' || !currency.endsWith('D')) unit = value;
+    // A dollar can be of many countries, and a yuan has the sign of a yen. So
+    // keep the currency that is selected.
+    final fits = switch (key) {
+      r'$' => unit.endsWith('D'),
+      '¥' => unit == 'CNY',
+      _ => false,
+    };
+    if (!fits) unit = value;
     text = text.replaceAll(key, '').trim();
   }
   text = text.replaceAll(RegExp(r"[\s'\u00a0\u202f]"), '');
