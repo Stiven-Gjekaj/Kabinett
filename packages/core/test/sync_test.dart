@@ -981,7 +981,7 @@ void main() {
       final b = await device('B');
       await goBack(b);
       var a = await openA();
-      // The first connection ends directly after the question for all rows.
+      // The first connection ends before an answer can come.
       final peer = (await a.service.peers()).single;
       final channel = await SyncChannel.connect(
         sodium,
@@ -1001,9 +1001,9 @@ void main() {
         times: quick,
       );
       final ends = expectLater(session.run(), stops(SyncStop.lost));
-      await until(() => PeerNotes(a.store.db, peer.device).needsWhole());
       session.stop();
       await ends;
+      expect(await PeerNotes(a.store.db, peer.device).needsWhole(), isTrue);
       await a.close();
 
       a = await openA();
