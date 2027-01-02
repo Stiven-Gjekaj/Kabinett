@@ -169,7 +169,7 @@ void main() {
       expect(await c.service.peers(), isEmpty);
     });
 
-    test('a wrong secret fails, and five of them close the window', () async {
+    test('a wrong secret fails, and the correct code still works', () async {
       final a = await device('A');
       final b = await device('B');
       final (window, code) = await a.service.openWindow(
@@ -182,18 +182,34 @@ void main() {
         hosts: code.hosts,
         port: code.port,
       );
-      for (var i = 0; i < linkAttempts; i++) {
-        expect(window.isOpen, isTrue);
+      for (var i = 0; i < linkAttempts + 1; i++) {
         await expectLater(
           b.service.linkByCode(wrong, (_) async => true),
           stops(SyncStop.linkWrong),
         );
       }
-      expect(window.isOpen, isFalse);
-      await expectLater(
-        b.service.linkByCode(code, (_) async => true),
-        stops(SyncStop.linkClosed),
+      expect(window.isOpen, isTrue);
+      await b.service.linkByCode(code, (_) async => true);
+      await synced(a, b);
+    });
+
+    test('five attempts with wrong digits close the window', () async {
+      final a = await device('A');
+      final b = await device('B');
+      final (window, _) = await a.service.openWindow(
+        askDigits: (_) async => false,
       );
+      Future<void> attempt() => b.service.linkByDigits(
+        ['127.0.0.1'],
+        a.service.listeningPort!,
+        (_) async => true,
+      );
+      for (var i = 0; i < linkAttempts; i++) {
+        expect(window.isOpen, isTrue);
+        await expectLater(attempt(), stops(SyncStop.linkDeclined));
+      }
+      expect(window.isOpen, isFalse);
+      await expectLater(attempt(), stops(SyncStop.linkClosed));
     });
 
     test('a device with a different key cannot use the code of A', () async {

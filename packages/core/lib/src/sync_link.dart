@@ -10,6 +10,8 @@ import 'ids.dart';
 import 'sync_channel.dart';
 
 const linkTime = Duration(minutes: 2);
+
+/// The attempts with digits in one window.
 const linkAttempts = 5;
 const _secretBytes = 16;
 
@@ -160,11 +162,12 @@ class LinkWindow {
     if (isOpen) _closed.complete();
   }
 
-  /// Counts an attempt. Only one device at a time can try.
-  void _begin() {
+  /// Only one device at a time can try. An attempt with digits counts. The
+  /// secret of a code is too long to find, so an attempt with it does not.
+  void _begin({required bool isCounted}) {
     if (!isOpen || _busy) throw const SyncException(SyncStop.linkClosed);
     _busy = true;
-    if (++_attempts >= linkAttempts) {
+    if (isCounted && ++_attempts >= linkAttempts) {
       // This attempt can finish, but there is no other one.
       scheduleMicrotask(close);
     }
@@ -238,10 +241,10 @@ Future<DeviceIdentity> answerLink(
   required Future<void> Function(DeviceIdentity other) save,
 }) async {
   if (window == null) throw const SyncException(SyncStop.linkClosed);
-  window._begin();
+  final proof = hello.text('proof');
+  window._begin(isCounted: proof == null);
   try {
     final hash = channel.handshakeHash;
-    final proof = hello.text('proof');
     if (proof != null) {
       final expected = base64.encode(_mac(window.secret, 'link', hash));
       if (!_equal(utf8.encode(proof), utf8.encode(expected))) {
