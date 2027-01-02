@@ -306,8 +306,48 @@ class TypeDef {
     'lookup': LookupDef.writeAll(lookups),
   };
 
+  /// The type as a file to share.
   String toFileText() =>
-      '${const JsonEncoder.withIndent('  ').convert(toJson())}\n';
+      '${const JsonEncoder.withIndent('  ').convert(forFile(toJson()))}\n';
+
+  static final _words = RegExp('[a-z][a-z0-9_]*');
+
+  /// Leaves out the hidden fields that nothing uses from the JSON of a type.
+  ///
+  /// A library keeps each field that the user removed, because its values stay.
+  /// A file has no values, and it has a limit for the number of fields.
+  static Map<String, Object?> forFile(Map<String, Object?> json) {
+    const lists = ['thingFields', 'copyFields'];
+    final hidden = <String, Map<String, Object?>>{};
+    final open = <Object?>[
+      for (final key in ['card', 'carryOver', 'identity', 'lookup']) json[key],
+    ];
+    for (final list in lists) {
+      for (final field
+          in (json[list]! as List<Object?>).cast<Map<String, Object?>>()) {
+        field['hidden'] == true
+            ? hidden[field['key']! as String] = field
+            : open.add(field['formula']);
+      }
+    }
+    // Each word can be the key of a field. A hidden field that is used can
+    // have a formula with more fields.
+    while (open.isNotEmpty) {
+      for (final word in _words.allMatches(jsonEncode(open.removeLast()))) {
+        final used = hidden.remove(word[0]);
+        if (used != null) open.add(used['formula']);
+      }
+    }
+    return {
+      ...json,
+      for (final list in lists)
+        list: [
+          for (final field in json[list]! as List<Object?>)
+            if (!hidden.containsKey((field! as Map<String, Object?>)['key']))
+              field,
+        ],
+    };
+  }
 
   /// Calculates each formula field one time and adds the result to [values].
   ///

@@ -37,6 +37,34 @@ Map<String, Object?> typeJson() => jsonDecode('''
 
 TypeDef cardType() => TypeDef.fromJson(typeJson());
 
+/// A type with more hidden fields than a file can have. A field that the user
+/// sees needs two of them.
+TypeDef manyHiddenFields() {
+  final type = cardType();
+  FieldDef old(String key, [String? formula]) => FieldDef(
+    key: key,
+    label: key,
+    kind: formula == null ? FieldKind.number : FieldKind.calculated,
+    formula: formula,
+    hidden: true,
+  );
+  return type.copyWith(
+    thingFields: [
+      ...type.thingFields,
+      old('old_a'),
+      old('old_b', 'old_a + 1'),
+      old('sum', 'old_b').copyWith(hidden: false),
+      old('used'),
+      for (var i = 0; i < 70; i++) old('gone_$i'),
+    ],
+    copyFields: [
+      ...type.copyFields,
+      for (var i = 0; i < 70; i++) old('copy_gone_$i'),
+    ],
+    identity: [...type.identity, 'used'],
+  );
+}
+
 /// A wall clock that a test moves by hand.
 class TestWall {
   TestWall([DateTime? start]) : now = start ?? DateTime.utc(2026, 12, 29);

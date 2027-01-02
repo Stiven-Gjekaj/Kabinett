@@ -457,4 +457,33 @@ void main() {
     expect(field.convert('a; b, c;Open'), ['A; b, c', 'Open']);
     expect(field.convert('Open, sold'), isNull);
   });
+
+  test('a file of a type leaves out the hidden fields that nothing uses', () {
+    final type = manyHiddenFields();
+    final file = TypeDef.parse(type.toFileText());
+    expect(file.thingFields.where((f) => f.hidden).map((f) => f.key), [
+      'old_a',
+      'old_b',
+      'used',
+    ]);
+    expect(file.visibleThingFields, hasLength(8));
+    expect(file.copyFields.map((f) => f.key), ['grade']);
+    // The library keeps all fields, with their values.
+    expect(type.toJson()['thingFields'], hasLength(81));
+  });
+
+  test('a file of a type keeps a hidden field that a source fills', () {
+    final json = typeJson();
+    field(json, 5)['hidden'] = true;
+    json['thingFields'] = (json['thingFields']! as List<Object?>)..removeLast();
+    final source = lookup();
+    (source['search']! as Map<String, Object?>)['fields'] = {
+      'name': 'name',
+      'power': 'power',
+    };
+    json['lookup'] = source;
+    final type = TypeDef.fromJson(json);
+    final file = TypeDef.parse(type.toFileText());
+    expect(jsonEncode(file.toJson()), jsonEncode(type.toJson()));
+  });
 }
