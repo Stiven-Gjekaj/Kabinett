@@ -683,4 +683,40 @@ void main() {
     }
     expect((await plan(await exportCsv(library, collection))).isEmpty, isTrue);
   });
+
+  /// A type with a calculated fact of a copy.
+  TypeDef gradedType() => TypeDef.fromJson(
+    typeJson()
+      ..['id'] = '33333333-3333-4333-8333-333333333333'
+      ..['copyFields'] = [
+        {'key': 'grade', 'label': 'Grade', 'kind': 'number'},
+        {
+          'key': 'score',
+          'label': 'Score',
+          'kind': 'calculated',
+          'formula': 'grade * 2 + double',
+        },
+      ],
+  );
+
+  test('An export has the calculated facts of a copy', () async {
+    final graded = await library.addCollection(gradedType(), 'Graded');
+    await library.addThing(
+      graded,
+      {'name': 'A', 'power': 5},
+      copyFields: {'v:grade': 4},
+    );
+    await library.addThing(graded, {'name': 'B', 'power': 5}, copies: 0);
+    final file = table(await exportCsv(library, graded));
+    final at = file.headers.indexOf('Score');
+    expect(file.rows.map((row) => row[at]), ['18', '']);
+    final again = await CsvPlan.make(
+      library,
+      graded,
+      file,
+      CsvMap.guess(gradedType(), file.headers),
+      euro,
+    );
+    expect(again.isEmpty, isTrue);
+  });
 }

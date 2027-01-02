@@ -456,7 +456,11 @@ Future<String> exportCsv(Library library, String collectionId) async {
     for (final copy in copies[thing.id] ?? const [null]) {
       final own = copy == null
           ? const <String, Object?>{}
-          : jsonDecode(copy.fieldValues) as Map<String, Object?>;
+          : type.calculate(
+              jsonDecode(copy.fieldValues) as Map<String, Object?>,
+              thingValues: fields,
+              forCopy: true,
+            );
       final paid = copy?.paidMinor == null
           ? null
           : Money(copy!.paidMinor!, copy.paidCurrency!);
