@@ -464,7 +464,9 @@ class _LimitSink implements Sink<List<int>> {
 
 /// Copies the database file before a migration. Gives null if there is none.
 ///
-/// [version] is the schema version of the app. The id keeps two copies apart.
+/// [version] is the schema version of the app. If a start stops before the end
+/// of the migration, the next start makes a new copy. Only the last one stays,
+/// so that the copies do not fill the disk.
 Future<File?> copyBeforeMigration(
   File database,
   Directory folder,
@@ -474,8 +476,30 @@ Future<File?> copyBeforeMigration(
   final before = schemaVersionOf(database.path);
   if (before == 0 || before >= version) return null;
   await folder.create(recursive: true);
-  final to = File(p.join(folder.path, 'version-$before-${newId()}.sqlite'));
-  copyDatabase(database.path, to.path);
+  final part = File(p.join(folder.path, 'new.sqlite'));
+  Future<void> removePart() async {
+    for (final each in [part, File('${part.path}-journal')]) {
+      if (each.existsSync()) await _tryTo(() => each.delete());
+    }
+  }
+
+  await removePart();
+  try {
+    copyDatabase(database.path, part.path);
+  } catch (_) {
+    await removePart();
+    rethrow;
+  }
+  final old = [
+    for (final each in folder.listSync().whereType<File>())
+      if (_copyName.firstMatch(p.basename(each.path))?[1] == '$before') each,
+  ];
+  final to = await part.rename(
+    p.join(folder.path, 'version-$before-${newId()}.sqlite'),
+  );
+  for (final each in old) {
+    await _tryTo(() => each.delete());
+  }
   return to;
 }
 
@@ -493,4 +517,4 @@ Future<void> removeOldCopies(Directory folder, DateTime now) async {
   }
 }
 
-final _copyName = RegExp(r'^version-\d+-[0-9a-f-]{36}\.sqlite$');
+final _copyName = RegExp(r'^version-(\d+)-[0-9a-f-]{36}\.sqlite$');

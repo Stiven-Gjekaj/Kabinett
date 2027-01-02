@@ -867,24 +867,37 @@ void main() {
     expect(copy!.lengthSync(), greaterThan(1000));
   });
 
+  test('a start that stops again and again leaves one copy', () async {
+    final file = File('${app.folder.path}/old.sqlite');
+    await app.store.db.customStatement('VACUUM INTO ?', [file.path]);
+    final folder = Directory('${app.folder.path}/before')..createSync();
+    const next = KabinettDatabase.currentSchema + 1;
+    final other = File('${folder.path}/version-0-${newId()}.sqlite')
+      ..createSync();
+    // The app stopped while it made the copy.
+    for (final name in ['new.sqlite', 'new.sqlite-journal']) {
+      File('${folder.path}/$name').writeAsBytesSync([1, 2, 3]);
+    }
+    await copyBeforeMigration(file, folder, next);
+    final last = await copyBeforeMigration(file, folder, next);
+    expect(filesIn(folder), {other.path, last!.path});
+    expect(last.lengthSync(), greaterThan(1000));
+  });
+
   test('a copy of the database goes away after 30 days', () async {
     final file = File('${app.folder.path}/old.sqlite');
     await app.store.db.customStatement('VACUUM INTO ?', [file.path]);
     final folder = Directory('${app.folder.path}/before');
     final now = DateTime(2026, 12, 29);
     await removeOldCopies(folder, now);
-    Future<File> copyOf(int days) async {
-      final copy = await copyBeforeMigration(
-        file,
-        folder,
-        KabinettDatabase.currentSchema + 1,
-      );
-      copy!.setLastModifiedSync(now.subtract(Duration(days: days)));
-      return copy;
-    }
-
-    final old = await copyOf(31);
-    final recent = await copyOf(29);
+    final recent = (await copyBeforeMigration(
+      file,
+      folder,
+      KabinettDatabase.currentSchema + 1,
+    ))!..setLastModifiedSync(now.subtract(const Duration(days: 29)));
+    final old = File('${folder.path}/version-0-${newId()}.sqlite')
+      ..createSync()
+      ..setLastModifiedSync(now.subtract(const Duration(days: 31)));
     final other = File('${folder.path}/mine.sqlite')..createSync();
     other.setLastModifiedSync(DateTime(2020));
     await removeOldCopies(folder, now);
