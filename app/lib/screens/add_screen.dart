@@ -242,8 +242,10 @@ class _FormState extends State<_Form> {
 
     bool isOpen(FieldDef? field) =>
         field != null && !field.hidden && !field.isCalculated;
-    void lose(FieldDef? field, Object value) =>
-        lost.add('${field?.label}: ${field?.display(value)}');
+    // The form does not show a hidden value, so the user cannot miss it.
+    void lose(FieldDef? field, Object value) {
+      if (isOpen(field)) lost.add('${field!.label}: ${field.display(value)}');
+    }
 
     for (final MapEntry(:key, :value) in _values.entries) {
       if (value == null) continue;
