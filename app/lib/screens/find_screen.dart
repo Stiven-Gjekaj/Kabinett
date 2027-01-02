@@ -52,7 +52,7 @@ class _FindScreenState extends State<FindScreen> {
           .queryThings(ThingQuery(text: _text.text, limit: 100))
           .watch();
     }
-    return Stream.fromFuture(context.library.withBarcode(code));
+    return context.library.watchBarcode(code);
   }
 
   @override

@@ -362,6 +362,10 @@ extension ScreenQueries on Library {
       )
       .watch();
 
+  Stream<List<ThingSummary>> watchBarcode(String code) => _watch({
+    db.things, db.copies, db.photos, db.loans, db.collections, //
+  }, () => withBarcode(code));
+
   /// The things in all collections that have this barcode.
   Future<List<ThingSummary>> withBarcode(String code) async {
     final found = <ThingSummary>[];
