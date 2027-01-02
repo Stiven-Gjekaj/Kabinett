@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -46,6 +47,8 @@ void main() {
         expect(app.backupState.value, BackupState.failed);
       }
       expect(await app.insideBackups.list(), hasLength(1));
+      await showApp(tester, app);
+      expect(find.text(t.backupOutsideFailed), findsOneWidget);
 
       repair();
       await app.checkBackupFolder();
@@ -53,6 +56,8 @@ void main() {
       await app.backUp(BackupReason.manual);
       await app.dailyBackup();
       expect(app.backupState.value, BackupState.good);
+      await settle(tester);
+      expect(find.text(t.backupOutsideFailed), findsNothing);
     },
     skip: Platform.isWindows,
   );
@@ -71,6 +76,40 @@ void main() {
     expect(await again.insideBackups.list(), hasLength(1));
     await again.close();
   }, skip: Platform.isWindows);
+
+  testWidgets('a backup that did not work does not say that it is complete', (
+    tester,
+  ) async {
+    final (app, _) = await locked(tester);
+    await showBackups(tester, app);
+    await tap(tester, find.text(t.backUpNow));
+    await waitFor(tester, find.text(t.backupOutsideFailed));
+    await settle(tester, 1500);
+    expect(find.text(t.backupOutsideFailed), findsWidgets);
+    expect(find.text(t.backupMade), findsNothing);
+  }, skip: Platform.isWindows);
+
+  testWidgets('a backup that the user stops does not say that it is complete', (
+    tester,
+  ) async {
+    await phone(tester);
+    final app = await newApp(tester);
+    await app.library.addCollection(plainType, 'Alpha');
+    await showBackups(tester, app);
+    final inside = (await app.insideBackups.list()).length;
+    // A backup waits for an open transaction, so the test can stop it.
+    final gate = Completer<void>();
+    final open = app.db.transaction(() => gate.future);
+    await tester.tap(find.text(t.backUpNow));
+    await waitFor(tester, find.text(t.cancel));
+    await tester.tap(find.text(t.cancel), warnIfMissed: false);
+    gate.complete();
+    await open;
+    await settle(tester, 1500);
+    expect(await app.insideBackups.list(), hasLength(inside));
+    expect(app.backupState.value, BackupState.noFolder);
+    expect(find.text(t.backupMade), findsNothing);
+  });
 
   testWidgets('the oldest backup in the list can come back', (tester) async {
     await phone(tester);

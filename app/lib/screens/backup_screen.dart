@@ -28,6 +28,29 @@ String timeText(DateTime time) {
   return '${dateText(local)} ${two(local.hour)}:${two(local.minute)}';
 }
 
+/// Says what is wrong with the last backup. Gives null if all is well.
+String? backupProblem(Texts t, Services app) => switch (app.backupState.value) {
+  BackupState.folderGone => t.backupFolderGone,
+  BackupState.failed when app.settings.backupFolder != null =>
+    t.backupOutsideFailed,
+  BackupState.failed => t.backupFailed,
+  _ => null,
+};
+
+/// Makes a backup now, and tells the result. A backup that the user stops gives
+/// no message.
+Future<void> makeBackup(BuildContext context) async {
+  final app = context.app;
+  final state = await withProgress(
+    context,
+    context.t.makingBackup,
+    (report, cancel) =>
+        app.backUp(BackupReason.manual, onProgress: report, cancel: cancel),
+  );
+  if (state == null || !context.mounted) return;
+  tell(context, backupProblem(context.t, app) ?? context.t.backupMade);
+}
+
 typedef _Lists = ({List<BackupInfo>? outside, List<BackupInfo> inside});
 
 /// The backups in the folder of the user and inside the app.
@@ -68,17 +91,8 @@ class _BackupScreenState extends State<BackupScreen> {
   }
 
   Future<void> _backUp() async {
-    final app = context.app;
-    final done = await withProgress(context, context.t.makingBackup, (
-      report,
-      cancel,
-    ) async {
-      await app.backUp(BackupReason.manual, onProgress: report, cancel: cancel);
-      return true;
-    });
-    if (!mounted) return;
-    if (done ?? false) tell(context, context.t.backupMade);
-    await _load();
+    await makeBackup(context);
+    if (mounted) await _load();
   }
 
   @override
@@ -102,14 +116,16 @@ class _BackupScreenState extends State<BackupScreen> {
                   icon: Icons.folder_off_outlined,
                   text: isPhone ? t.backupAskPhone : t.backupAsk,
                 )
-              else if (app.backupState.value == BackupState.folderGone)
-                NoteCard(
-                  icon: Icons.folder_off_outlined,
-                  text: t.backupFolderGone,
-                  isWarning: true,
-                )
               else
                 Text(name ?? ''),
+              if (backupProblem(t, app) case final String problem) ...[
+                const SizedBox(height: 8),
+                NoteCard(
+                  icon: Icons.folder_off_outlined,
+                  text: problem,
+                  isWarning: true,
+                ),
+              ],
               const SizedBox(height: 12),
               Wrap(
                 spacing: 8,

@@ -73,6 +73,7 @@
   "settings": "Settings",
   "backupFolderGone": "The app cannot open your backup folder. New backups are only inside the app.",
   "backupFailed": "The last backup did not work.",
+  "backupOutsideFailed": "The app cannot write to your backup folder. The newest backup is not in it.",
   "backupAsk": "Select a folder for your backups. Then your collections are safe if the data of this app is lost.",
   "backupAskPhone": "Select a folder for your backups. If you delete the app, the phone also deletes all that is inside it. Only a folder outside the app survives.",
   "openBackups": "Open the backups",

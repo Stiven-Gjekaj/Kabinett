@@ -200,11 +200,9 @@ class _Messages extends StatelessWidget {
                       ? Icons.warning_amber_outlined
                       : Icons.shield_outlined,
                   isWarning: broken,
-                  text: switch (state) {
-                    BackupState.folderGone => t.backupFolderGone,
-                    BackupState.failed => t.backupFailed,
-                    _ => isPhone ? t.backupAskPhone : t.backupAsk,
-                  },
+                  text:
+                      backupProblem(t, app) ??
+                      (isPhone ? t.backupAskPhone : t.backupAsk),
                   action: broken ? t.openBackups : t.selectFolder,
                   onAction: broken
                       ? () => go<void>(context, const BackupScreen())
@@ -334,13 +332,6 @@ Future<void> selectBackupFolder(BuildContext context) async {
   final app = context.app;
   await tryTo(context, () async {
     if (!await app.selectBackupFolder()) return;
-    if (!context.mounted) return;
-    await withProgress(
-      context,
-      context.t.makingBackup,
-      (report, cancel) =>
-          app.backUp(BackupReason.manual, onProgress: report, cancel: cancel),
-    );
-    if (context.mounted) tell(context, context.t.backupMade);
+    if (context.mounted) await makeBackup(context);
   });
 }
