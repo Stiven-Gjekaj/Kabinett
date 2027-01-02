@@ -387,4 +387,20 @@ void main() {
     }
     expect(table('"sep=|"\nName|X\nA,b|1\n').rows.single, ['A,b', '1']);
   });
+
+  test('The reader knows the signs of Excel on Windows', () {
+    final file = CsvTable.read(
+      Uint8List.fromList([
+        ...ascii.encode('Name;Price\nCollector'),
+        0x92,
+        ...ascii.encode('s '),
+        0x8a,
+        0xe9,
+        ...ascii.encode(';'),
+        0x80,
+        ...ascii.encode('12,50\n'),
+      ]),
+    );
+    expect(file.rows.single, ['Collector\u2019s \u0160\u00e9', '\u20ac12,50']);
+  });
 }

@@ -107,10 +107,21 @@ class CsvTable {
       final text = utf8.decode(bytes);
       return text.startsWith('\ufeff') ? text.substring(1) : text;
     } on FormatException {
-      // An old version of Excel does not write UTF-8.
-      return latin1.decode(bytes);
+      // An old version of Excel does not write UTF-8, but Windows-1252.
+      return String.fromCharCodes([
+        for (final byte in bytes)
+          byte >= 0x80 && byte < 0xa0 ? _windows[byte - 0x80] : byte,
+      ]);
     }
   }
+
+  /// The signs 0x80 to 0x9F of Windows-1252. The rest is as in Unicode.
+  static const _windows = [
+    0x20ac, 0x81, 0x201a, 0x192, 0x201e, 0x2026, 0x2020, 0x2021, //
+    0x2c6, 0x2030, 0x160, 0x2039, 0x152, 0x8d, 0x17d, 0x8f,
+    0x90, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022, 0x2013, 0x2014,
+    0x2dc, 0x2122, 0x161, 0x203a, 0x153, 0x9d, 0x17e, 0x178,
+  ];
 
   static String _utf16(Uint8List bytes, Endian endian) {
     final data = ByteData.sublistView(bytes);
