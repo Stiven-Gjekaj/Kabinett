@@ -133,18 +133,8 @@ class _Thing extends StatelessWidget {
 
   Future<void> _delete(BuildContext context) async {
     final t = context.t;
-    final store = context.app.store;
-    Future<void> delete(BuildContext context) async {
-      await store.write([Edit.delete(RecordKind.thing, _id)]);
-      if (!context.mounted) return;
-      tell(
-        context,
-        t.movedToTrash,
-        action: t.undo,
-        onAction: () =>
-            unawaited(store.write([Edit.restore(RecordKind.thing, _id)])),
-      );
-    }
+    Future<void> delete(BuildContext context) =>
+        _putInTrash(context, RecordKind.thing, _id, t.movedToTrash);
 
     final onClose = this.onClose;
     if (onClose == null) return leaveAnd(context, delete);
@@ -321,6 +311,27 @@ class _Thing extends StatelessWidget {
             ),
     );
   }
+}
+
+/// Deletes one record, says so, and gives a way back.
+Future<void> _putInTrash(
+  BuildContext context,
+  RecordKind kind,
+  String id,
+  String text,
+) async {
+  final store = context.app.store;
+  final undo = context.t.undo;
+  // The part of the page that shows the record goes away with it.
+  final page = Navigator.of(context).context;
+  await store.write([Edit.delete(kind, id)]);
+  if (!page.mounted) return;
+  tell(
+    page,
+    text,
+    action: undo,
+    onAction: () => unawaited(store.write([Edit.restore(kind, id)])),
+  );
 }
 
 /// Adds a copy, and gives a way back.
@@ -526,7 +537,12 @@ class PhotoStrip extends StatelessWidget {
             icon: Icons.star_outline,
           ),
         Choice(
-          () => store.write([Edit.delete(RecordKind.photo, photos[i].id)]),
+          () => _putInTrash(
+            context,
+            RecordKind.photo,
+            photos[i].id,
+            t.photoInTrash,
+          ),
           t.deletePhoto,
           icon: Icons.delete_outline,
         ),
@@ -640,7 +656,6 @@ class _Copy extends StatelessWidget {
 
   Future<void> _menu(BuildContext context) async {
     final t = context.t;
-    final store = context.app.store;
     final action = await choose<Future<void> Function()>(
       context,
       title: t.copyNumber(n: number),
@@ -662,7 +677,8 @@ class _Copy extends StatelessWidget {
             icon: Icons.handshake_outlined,
           ),
         Choice(
-          () => store.write([Edit.delete(RecordKind.copy, copy.row.id)]),
+          () =>
+              _putInTrash(context, RecordKind.copy, copy.row.id, t.copyInTrash),
           t.deleteCopy,
           icon: Icons.delete_outline,
         ),

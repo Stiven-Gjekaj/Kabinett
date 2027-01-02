@@ -177,6 +177,8 @@
   "putOnWishlist": "Put on the wishlist",
   "history": "Changes",
   "movedToTrash": "The item is in the trash",
+  "copyInTrash": "The copy is in the trash",
+  "photoInTrash": "The photo is in the trash",
   "copyAdded": "The app added a copy",
   "undo": "Undo",
   "addDetail": "Add a detail",

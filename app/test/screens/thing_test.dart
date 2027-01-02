@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:kabinett/data/queries.dart';
 import 'package:kabinett/data/services.dart';
 import 'package:kabinett_core/kabinett_core.dart' hide Finder;
 import 'package:material_ui/material_ui.dart';
@@ -85,5 +86,30 @@ void main() {
     await settle(tester);
     expect(await app.library.copiesOf(thing), isEmpty);
     expect((await app.library.thing(thing))!.wanted, isTrue);
+  });
+
+  testWidgets('a deleted copy and a deleted photo come back with Undo', (
+    tester,
+  ) async {
+    final (app, thing) = await open(tester);
+    await tap(tester, find.byTooltip(t.copyMenu(n: 1)));
+    await tap(tester, find.text(t.deleteCopy));
+    expect(find.text(t.copyInTrash), findsOneWidget);
+    expect(await app.library.copiesOf(thing), isEmpty);
+    await tap(tester, find.text(t.undo));
+    await settle(tester);
+    expect((await app.library.copiesOf(thing)).single.notes, 'Old');
+
+    final hash = await app.photos.add(drawnPhoto(1));
+    await app.library.addPhoto(thing, RecordKind.thing, hash);
+    Future<int> photos() async =>
+        (await app.library.watchThing(thing).first)!.photos.length;
+    await tap(tester, find.byTooltip(t.photoMenu));
+    await tap(tester, find.text(t.deletePhoto));
+    expect(find.text(t.photoInTrash), findsOneWidget);
+    expect(await photos(), 0);
+    await tap(tester, find.text(t.undo));
+    await settle(tester);
+    expect(await photos(), 1);
   });
 }
