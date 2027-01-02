@@ -47,6 +47,31 @@ class TestApp {
   }
 }
 
+/// A folder in which some files fail. The key is a part of the name.
+class FaultyPlace extends FolderPlace {
+  FaultyPlace(super.root, this.faults);
+
+  final Map<String, Exception> faults;
+
+  void _check(String name) {
+    for (final MapEntry(:key, :value) in faults.entries) {
+      if (name.contains(key)) throw value;
+    }
+  }
+
+  @override
+  Future<Uint8List?> read(String name) async {
+    _check(name);
+    return super.read(name);
+  }
+
+  @override
+  Future<void> write(String name, Uint8List bytes) async {
+    _check(name);
+    await super.write(name, bytes);
+  }
+}
+
 void main() {
   late TestWall wall;
   late TestApp app;
@@ -516,6 +541,26 @@ void main() {
         throwsA(isA<InvalidFileException>()),
       );
       expect(await app.store.fingerprint(), before);
+    });
+
+    test('with a photo that does not open restores the others', () async {
+      for (final red in [10, 90]) {
+        final extra = await app.photos.add(picture(red));
+        await app.library.addPhoto(second, RecordKind.thing, extra);
+      }
+      final info = await make();
+      for (final fault in <Exception>[
+        const FileSystemException('No permission'),
+        const BackupPlaceException(),
+      ]) {
+        final other = await TestApp.open(wall);
+        final place = FaultyPlace(outside, {hash: fault});
+        final (_, missing) = await Backups(place)
+            .restore(info, other.store, other.photos, RestoreMode.bringBack);
+        expect(missing, 1);
+        expect(await other.photos.all(), info.photos.difference({hash}));
+        await other.close();
+      }
     });
 
     test('says when the outside folder is gone', () async {

@@ -338,7 +338,7 @@ class Backups {
     for (final hash in hashes) {
       onProgress?.call(0.5 + 0.5 * ++done / hashes.length);
       if (photos.has(hash)) continue;
-      final bytes = await place.read('${info.device}/photos/$hash.jpg');
+      final bytes = await _readPhoto('${info.device}/photos/$hash.jpg');
       try {
         if (bytes == null) throw const InvalidFileException('');
         await photos.addExact(hash, bytes);
@@ -348,6 +348,18 @@ class Backups {
     }
     await photos.removeUnused(store);
     return (result, missing);
+  }
+
+  /// Gives null if the photo does not open. A file in a cloud folder does not
+  /// open while the device is offline.
+  Future<Uint8List?> _readPhoto(String name) async {
+    try {
+      return await place.read(name);
+    } on FileSystemException {
+      return null;
+    } on BackupPlaceException {
+      return null;
+    }
   }
 }
 
