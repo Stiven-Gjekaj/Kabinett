@@ -575,12 +575,7 @@ class _TypeEditorScreenState extends State<TypeEditorScreen> {
       canPop: !_changed,
       onPopInvokedWithResult: (popped, _) async {
         if (popped) return;
-        final leave = await confirm(
-          context,
-          title: t.discardTitle,
-          yes: t.discard,
-          no: t.keepEditing,
-        );
+        final leave = await confirmDiscard(context);
         if (!leave || !context.mounted) return;
         setState(() => _changed = false);
         WidgetsBinding.instance.addPostFrameCallback((_) {

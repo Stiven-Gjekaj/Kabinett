@@ -617,12 +617,7 @@ class _FormState extends State<_Form> {
       onPopInvokedWithResult: (popped, _) async {
         if (popped) return;
         final navigator = Navigator.of(context);
-        if (await confirm(
-          context,
-          title: t.discardTitle,
-          yes: t.discard,
-          no: t.keepEditing,
-        )) {
+        if (await confirmDiscard(context)) {
           _changed = false;
           navigator.pop();
         }

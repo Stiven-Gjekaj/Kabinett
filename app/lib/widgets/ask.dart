@@ -68,6 +68,14 @@ Future<bool> confirm(
     ) ??
     false;
 
+/// Asks if the changes that are not saved can go.
+Future<bool> confirmDiscard(BuildContext context) => confirm(
+  context,
+  title: context.t.discardTitle,
+  yes: context.t.discard,
+  no: context.t.keepEditing,
+);
+
 /// Keeps a dialog open after a tap beside it or after Back, until the user says
 /// that the text can go. The button "Cancel" closes it at once.
 class KeepsText extends StatelessWidget {
@@ -80,13 +88,7 @@ class KeepsText extends StatelessWidget {
     canPop: !changed,
     onPopInvokedWithResult: (popped, _) async {
       if (popped) return;
-      final t = context.t;
-      final yes = await confirm(
-        context,
-        title: t.discardTitle,
-        yes: t.discard,
-        no: t.keepEditing,
-      );
+      final yes = await confirmDiscard(context);
       if (yes && context.mounted) Navigator.pop(context);
     },
     child: child,

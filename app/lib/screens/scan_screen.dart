@@ -196,12 +196,7 @@ class _BatchScreenState extends State<BatchScreen> {
       onPopInvokedWithResult: (popped, _) async {
         if (popped) return;
         final navigator = Navigator.of(context);
-        if (await confirm(
-          context,
-          title: t.discardTitle,
-          yes: t.discard,
-          no: t.keepEditing,
-        )) {
+        if (await confirmDiscard(context)) {
           setState(_queue.clear);
           navigator.pop();
         }
