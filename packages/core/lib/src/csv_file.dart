@@ -462,13 +462,9 @@ Future<String> exportCsv(Library library, String collectionId) async {
               thingValues: fields,
               forCopy: true,
             );
-      final paid = copy?.paidMinor == null
-          ? null
-          : Money(copy!.paidMinor!, copy.paidCurrency!);
+      final paid = copy?.paid;
       final newest = values[copy?.id];
-      final value = newest == null
-          ? null
-          : Money(newest.minor, newest.currency);
+      final value = newest?.money;
       rows.add([
         for (final (_, target) in columns)
           switch (CsvPart.of(target)) {
@@ -1060,9 +1056,7 @@ class _PlanMaker {
       final own = jsonDecode(copy.fieldValues) as Map<String, Object?>;
       final before = {
         'condition': copy.condition,
-        'paid': copy.paidMinor == null
-            ? null
-            : Money(copy.paidMinor!, copy.paidCurrency!).toJson(),
+        'paid': copy.paid?.toJson(),
         'acquired': copy.acquired,
         'location': copy.locationId,
         'notes': copy.notes.isEmpty ? null : copy.notes,

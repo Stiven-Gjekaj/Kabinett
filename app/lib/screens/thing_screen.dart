@@ -633,10 +633,6 @@ class _Copy extends StatelessWidget {
   Future<void> _set(BuildContext context, Map<String, Object?> fields) =>
       tryTo(context, () => context.library.editCopy(copy.row.id, fields));
 
-  Money? get _paid => copy.row.paidMinor == null
-      ? null
-      : Money(copy.row.paidMinor!, copy.row.paidCurrency!);
-
   Future<void> _addValue(BuildContext context) async {
     final library = context.library;
     final result = await showDialog<(Money, String, String)>(
@@ -666,7 +662,7 @@ class _Copy extends StatelessWidget {
         for (final value in copy.history.reversed)
           Choice(
             value.id,
-            money(Money(value.minor, value.currency)),
+            money(value.money),
             detail: [
               value.date,
               if (value.source.isNotEmpty) value.source,
@@ -727,8 +723,8 @@ class _Copy extends StatelessWidget {
       forCopy: true,
     );
     final value = copy.history.lastOrNull;
-    final now = value == null ? null : Money(value.minor, value.currency);
-    final paid = _paid;
+    final now = value?.money;
+    final paid = row.paid;
     final change = now != null && paid != null && now.currency == paid.currency
         ? Money(now.minor - paid.minor, now.currency)
         : null;

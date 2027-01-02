@@ -174,15 +174,8 @@ Future<List<ReportItem>> reportItems(
                 ReportCopy(
                   condition: copy.condition,
                   acquired: options.prices ? copy.acquired : null,
-                  paid: options.prices && copy.paidMinor != null
-                      ? Money(copy.paidMinor!, copy.paidCurrency!)
-                      : null,
-                  value: values[copy.id] == null
-                      ? null
-                      : Money(
-                          values[copy.id]!.minor,
-                          values[copy.id]!.currency,
-                        ),
+                  paid: options.prices ? copy.paid : null,
+                  value: values[copy.id]?.money,
                   valueDate: values[copy.id]?.date,
                   location: locations.isEmpty
                       ? null

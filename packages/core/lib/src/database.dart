@@ -6,6 +6,7 @@ import 'package:drift/drift.dart';
 import 'package:drift/remote.dart' show DriftRemoteException;
 import 'package:sqlite3/common.dart';
 
+import 'money.dart';
 import 'text.dart';
 
 part 'database.g.dart';
@@ -476,4 +477,14 @@ class KabinettDatabase extends _$KabinettDatabase {
       "INSERT INTO thing_search(thing_search, rank) VALUES('secure-delete', 1)",
     );
   }
+}
+
+extension PaidMoney on CopyRow {
+  /// What the user paid, or null if the user did not give it.
+  Money? get paid =>
+      paidMinor == null ? null : Money(paidMinor!, paidCurrency!);
+}
+
+extension ValueMoney on ValueRow {
+  Money get money => Money(minor, currency);
 }
