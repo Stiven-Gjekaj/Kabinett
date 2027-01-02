@@ -370,7 +370,7 @@ Uint8List _unpack(ArchiveFile entry, int limit) {
       path: displayName(entry.name),
     );
   }
-  final bytes = out.take();
+  final bytes = out.getBytes();
   final crc = entry.crc32;
   if (crc != null && getCrc32(bytes) != crc) {
     throw InvalidFileException(
@@ -428,8 +428,6 @@ class _LimitedOutput extends OutputMemoryStream {
   void reserve(int total) {
     if (total <= limit) super.reserve(total);
   }
-
-  Uint8List take() => getBytes();
 }
 
 /// The number of items in a data file, for a list on the screen.

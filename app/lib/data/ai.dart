@@ -17,7 +17,6 @@ typedef AiSend = Future<(int status, String body)> Function(
   Object? body,
 );
 
-const aiProviders = ['off', 'anthropic', 'openai', 'ollama'];
 const defaultClaudeModel = 'claude-opus-5-6';
 
 /// The models that accept a low effort and a second model after a refusal.

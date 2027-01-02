@@ -4,7 +4,6 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:sqlite3/sqlite3.dart';
 
-import 'clock.dart';
 import 'database.dart';
 import 'ids.dart';
 import 'job.dart';
@@ -238,15 +237,6 @@ HistoryRow _historyRow(Object? json, String path) {
     stamp: '${readStamp(json[5], path)}',
     lost: json[6] as bool,
   );
-}
-
-/// Finds the first stamp in [file] that is too far in the future.
-void checkDataClock(DataFile file, HybridClock clock) {
-  for (final record in file.records) {
-    for (final field in record.fields.values) {
-      clock.checkDrift(field.stamp);
-    }
-  }
 }
 
 /// The number of things and copies in a snapshot.

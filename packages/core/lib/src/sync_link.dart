@@ -127,8 +127,8 @@ String linkDigits(Uint8List first, Uint8List second, Uint8List hash) {
   return '${number % 1000000}'.padLeft(6, '0');
 }
 
-Uint8List _random([Random? random]) {
-  final source = random ?? Random.secure();
+Uint8List _random() {
+  final source = Random.secure();
   return Uint8List.fromList([
     for (var i = 0; i < _secretBytes; i++) source.nextInt(256),
   ]);
