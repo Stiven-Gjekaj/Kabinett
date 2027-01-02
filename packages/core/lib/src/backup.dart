@@ -466,3 +466,19 @@ Future<File?> copyBeforeMigration(
   copyDatabase(database.path, to.path);
   return to;
 }
+
+/// Deletes the copies of [copyBeforeMigration] that are older than 30 days.
+///
+/// A copy holds items that the user erased after the update, so it must not
+/// stay for good.
+Future<void> removeOldCopies(Directory folder, DateTime now) async {
+  if (!folder.existsSync()) return;
+  final limit = now.subtract(const Duration(days: 30));
+  for (final each in folder.listSync().whereType<File>()) {
+    if (!_copyName.hasMatch(p.basename(each.path))) continue;
+    if (each.lastModifiedSync().isAfter(limit)) continue;
+    await _tryTo(() => each.delete());
+  }
+}
+
+final _copyName = RegExp(r'^version-\d+-[0-9a-f-]{36}\.sqlite$');

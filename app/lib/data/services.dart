@@ -77,11 +77,9 @@ class Services {
     if (work.existsSync()) await work.delete(recursive: true);
     await work.create();
     final file = File(p.join(folder.path, 'kabinett.sqlite'));
-    await copyBeforeMigration(
-      file,
-      Directory(p.join(folder.path, 'before-update')),
-      KabinettDatabase.currentSchema,
-    );
+    final copies = Directory(p.join(folder.path, 'before-update'));
+    await copyBeforeMigration(file, copies, KabinettDatabase.currentSchema);
+    await removeOldCopies(copies, DateTime.now());
     final db = KabinettDatabase(
       NativeDatabase.createInBackground(
         file,
