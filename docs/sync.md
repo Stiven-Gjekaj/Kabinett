@@ -128,6 +128,9 @@ most 16 KB.
   two devices see this in their first messages. They send each other all rows,
   also the rows that came from the other device. Version 1.0.0 cannot do this,
   so both devices need a later version.
+- An update does not find the rows that were lost before it. A new link does,
+  because each device then asks for all rows again. No device must be removed
+  for this.
 - Records go first. Then small photos go, and then full photos. A device asks
   only for a photo that it does not have. A full photo continues at the byte
   where it stopped, and its hash must be correct.
