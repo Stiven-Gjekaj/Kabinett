@@ -453,7 +453,8 @@ class Empty extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Center(
     child: SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      // The round button must not cover the last words.
+      padding: EdgeInsets.fromLTRB(24, 24, 24, context.hasLargeText ? 96 : 24),
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 420),
         child: Column(
@@ -481,6 +482,48 @@ class Empty extends StatelessWidget {
         ),
       ),
     ),
+  );
+}
+
+/// Lets a row of buttons move to the side when the text is large.
+class Sideways extends StatelessWidget {
+  const Sideways({super.key, required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => context.hasLargeText
+      ? SingleChildScrollView(scrollDirection: Axis.horizontal, child: child)
+      : child;
+}
+
+/// The title of a page. If a large text does not fit, it gets two lines.
+class BarTitle extends StatelessWidget {
+  const BarTitle(this.text, {super.key});
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      // The bar does not scale its title by more than a third.
+      final scaler = MediaQuery.textScalerOf(context);
+      if (scaler.scale(10) < 13) return Text(text);
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: DefaultTextStyle.of(context).style),
+        textDirection: Directionality.of(context),
+        textScaler: scaler,
+      )..layout();
+      final fits = painter.width <= box.maxWidth;
+      painter.dispose();
+      return fits
+          ? Text(text)
+          : Text(
+              text,
+              maxLines: 2,
+              softWrap: true,
+              overflow: TextOverflow.ellipsis,
+              textScaler: TextScaler.noScaling,
+            );
+    },
   );
 }
 

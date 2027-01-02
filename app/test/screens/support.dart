@@ -59,6 +59,10 @@ const makerField = FieldDef(key: 'maker', label: 'Maker', kind: FieldKind.text);
 final plainType = typeWith('Plain', const [nameField, makerField]);
 
 Future<void> phone(WidgetTester tester) => _size(tester, const Size(390, 820));
+
+/// The smallest phone that the app supports.
+Future<void> smallPhone(WidgetTester tester) =>
+    _size(tester, const Size(375, 667));
 Future<void> wide(WidgetTester tester) => _size(tester, const Size(1280, 800));
 
 Future<void> _size(WidgetTester tester, Size size) async {

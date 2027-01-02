@@ -240,7 +240,7 @@ class _SetScreenState extends State<SetScreen> {
           : ListWithDetails(
               list: Scaffold(
                 appBar: AppBar(
-                  title: Text(set.name),
+                  title: BarTitle(set.name),
                   actions: [
                     IconButton(
                       tooltip: t.addEntries,
@@ -319,15 +319,18 @@ class _SetScreenState extends State<SetScreen> {
                 onChanged: (text) => setState(() => _search = text),
               ),
               const SizedBox(height: 8),
-              SegmentedButton<_Show>(
-                showSelectedIcon: false,
-                segments: [
-                  ButtonSegment(value: _Show.all, label: Text(t.all)),
-                  ButtonSegment(value: _Show.owned, label: Text(t.owned)),
-                  ButtonSegment(value: _Show.missing, label: Text(t.missing)),
-                ],
-                selected: {_show},
-                onSelectionChanged: (now) => setState(() => _show = now.single),
+              Sideways(
+                child: SegmentedButton<_Show>(
+                  showSelectedIcon: false,
+                  segments: [
+                    ButtonSegment(value: _Show.all, label: Text(t.all)),
+                    ButtonSegment(value: _Show.owned, label: Text(t.owned)),
+                    ButtonSegment(value: _Show.missing, label: Text(t.missing)),
+                  ],
+                  selected: {_show},
+                  onSelectionChanged: (now) =>
+                      setState(() => _show = now.single),
+                ),
               ),
             ],
           ),

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/queries.dart';
 import '../theme.dart';
 import 'ask.dart';
+import 'parts.dart';
 import 'scope.dart';
 
 /// Tells the form the new value, or why the text is not a value.
@@ -64,15 +65,17 @@ class FieldEditor extends StatelessWidget {
         label: _label,
         help: isGuess ? context.t.guess : field.help,
         problem: problem,
-        child: SegmentedButton<bool?>(
-          emptySelectionAllowed: true,
-          showSelectedIcon: false,
-          segments: [
-            ButtonSegment(value: true, label: Text(context.t.yes)),
-            ButtonSegment(value: false, label: Text(context.t.no)),
-          ],
-          selected: {if (value is bool) value as bool},
-          onSelectionChanged: (now) => onChanged(now.firstOrNull, null),
+        child: Sideways(
+          child: SegmentedButton<bool?>(
+            emptySelectionAllowed: true,
+            showSelectedIcon: false,
+            segments: [
+              ButtonSegment(value: true, label: Text(context.t.yes)),
+              ButtonSegment(value: false, label: Text(context.t.no)),
+            ],
+            selected: {if (value is bool) value as bool},
+            onSelectionChanged: (now) => onChanged(now.firstOrNull, null),
+          ),
         ),
       ),
       FieldKind.rating => _Group(

@@ -838,17 +838,19 @@ class _FormState extends State<_Form> {
     return [
       Heading(t.yourCopy),
       gap(
-        SegmentedButton<bool>(
-          showSelectedIcon: false,
-          segments: [
-            ButtonSegment(value: false, label: Text(t.iOwnIt)),
-            ButtonSegment(value: true, label: Text(t.iWantIt)),
-          ],
-          selected: {_wanted},
-          onSelectionChanged: (now) => _edit(() {
-            _wanted = now.single;
-            if (_wanted) _forgetCopyProblems();
-          }),
+        Sideways(
+          child: SegmentedButton<bool>(
+            showSelectedIcon: false,
+            segments: [
+              ButtonSegment(value: false, label: Text(t.iOwnIt)),
+              ButtonSegment(value: true, label: Text(t.iWantIt)),
+            ],
+            selected: {_wanted},
+            onSelectionChanged: (now) => _edit(() {
+              _wanted = now.single;
+              if (_wanted) _forgetCopyProblems();
+            }),
+          ),
         ),
       ),
       if (!_wanted) ...[

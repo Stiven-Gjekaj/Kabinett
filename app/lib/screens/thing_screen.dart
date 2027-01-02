@@ -436,6 +436,12 @@ class FactRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final link = this.link;
+    final value = stars == null
+        ? Text(text)
+        : Align(
+            alignment: Alignment.centerLeft,
+            child: RatingStars(value: stars!),
+          );
     return InkWell(
       onTap: onTap,
       child: Semantics(
@@ -447,17 +453,21 @@ class FactRow extends StatelessWidget {
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Expanded(flex: 2, child: Text(label, style: context.quiet)),
-                const SizedBox(width: 12),
-                Expanded(
-                  flex: 4,
-                  child: stars == null
-                      ? Text(text)
-                      : Align(
-                          alignment: Alignment.centerLeft,
-                          child: RatingStars(value: stars!),
-                        ),
-                ),
+                if (context.hasLargeText)
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(label, style: context.quiet),
+                        value,
+                      ],
+                    ),
+                  )
+                else ...[
+                  Expanded(flex: 2, child: Text(label, style: context.quiet)),
+                  const SizedBox(width: 12),
+                  Expanded(flex: 4, child: value),
+                ],
                 if (link != null)
                   IconButton(
                     tooltip: context.t.openLink,

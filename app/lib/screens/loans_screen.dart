@@ -129,14 +129,16 @@ class _LoansScreenState extends State<LoansScreen> {
         appBar: AppBar(title: Text(t.loans)),
         body: PageBody(
           children: [
-            SegmentedButton<bool>(
-              showSelectedIcon: false,
-              segments: [
-                ButtonSegment(value: true, label: Text(t.lentNow)),
-                ButtonSegment(value: false, label: Text(t.returnedLoans)),
-              ],
-              selected: {_open},
-              onSelectionChanged: (now) => setState(() => _open = now.single),
+            Sideways(
+              child: SegmentedButton<bool>(
+                showSelectedIcon: false,
+                segments: [
+                  ButtonSegment(value: true, label: Text(t.lentNow)),
+                  ButtonSegment(value: false, label: Text(t.returnedLoans)),
+                ],
+                selected: {_open},
+                onSelectionChanged: (now) => setState(() => _open = now.single),
+              ),
             ),
             const SizedBox(height: 8),
             ListenableBuilder(
