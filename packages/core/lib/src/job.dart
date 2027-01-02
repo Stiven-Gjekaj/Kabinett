@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:ffi';
 import 'dart:io';
 import 'dart:isolate';
+
+import 'package:ffi/ffi.dart';
 
 /// The user stopped a long job.
 class CancelledException implements Exception {
@@ -36,8 +39,11 @@ void _ignore(double part) {}
 /// [work] must not hold on to an object that an isolate cannot send. Make the
 /// closure in a static function that gets only plain values.
 ///
-/// A stop ends the isolate at once, and its `finally` blocks do not run. So
-/// this function deletes the [parts], the files of a job that did not finish.
+/// After a stop, the next report of [work] throws, so that its `finally` blocks
+/// close the files. Windows does not delete a file that is open. A job that
+/// gives no report in time ends at once, and its `finally` blocks do not run.
+///
+/// This function deletes the [parts], the files of a job that did not finish.
 Future<T> runJob<T>(
   FutureOr<T> Function(Report report) work, {
   Report? onProgress,
@@ -47,14 +53,24 @@ Future<T> runJob<T>(
   cancel?.check();
   final port = ReceivePort();
   final result = Completer<T>();
-  final isolate = await Isolate.spawn(
-    _run<T>,
-    (work, port.sendPort),
-    errorsAreFatal: true,
-    onExit: port.sendPort,
-  );
+  // A busy isolate reads no messages, but it can read this memory.
+  final stop = calloc<Uint8>();
+  final Isolate isolate;
+  try {
+    isolate = await Isolate.spawn(
+      _run<T>,
+      (work, port.sendPort, stop.address),
+      errorsAreFatal: true,
+      onExit: port.sendPort,
+    );
+  } catch (_) {
+    port.close();
+    calloc.free(stop);
+    rethrow;
+  }
   final report = onProgress ?? _ignore;
   Timer? longest;
+  var mayRun = false;
   final events = port.listen((message) {
     switch (message) {
       case final double part:
@@ -83,13 +99,16 @@ Future<T> runJob<T>(
   unawaited(
     cancel?.stopped.then((_) {
       if (result.isCompleted) return;
-      isolate.kill(priority: Isolate.immediate);
-      // The job can still write until it is gone. A long call into the system
-      // can hold it, and the user does not wait for that.
-      longest = Timer(const Duration(seconds: 2), () {
-        if (!result.isCompleted) {
+      stop.value = 1;
+      longest = Timer(const Duration(seconds: 1), () {
+        isolate.kill(priority: Isolate.immediate);
+        // The job can still write until it is gone. A long call into the system
+        // can hold it, and the user does not wait for that.
+        longest = Timer(const Duration(seconds: 1), () {
+          if (result.isCompleted) return;
+          mayRun = true;
           result.completeError(const CancelledException());
-        }
+        });
       });
     }),
   );
@@ -97,27 +116,39 @@ Future<T> runJob<T>(
     return await result.future;
   } catch (_) {
     for (final part in parts) {
-      try {
-        await File(part).delete();
-      } on FileSystemException {
-        // It is not there, or the system still holds it.
-      }
+      await deleteIfFree(File(part));
     }
     rethrow;
   } finally {
     longest?.cancel();
     await events.cancel();
     port.close();
+    // A job that still runs can read this memory.
+    if (!mayRun) calloc.free(stop);
+  }
+}
+
+/// Deletes a file or a folder of a job.
+///
+/// Windows refuses this while a stopped job holds the file. The next start of
+/// the app empties the folder of the jobs.
+Future<void> deleteIfFree(FileSystemEntity each) async {
+  try {
+    if (each.existsSync()) await each.delete(recursive: true);
+  } on FileSystemException {
+    // It stays until the next start.
   }
 }
 
 Future<void> _run<T>(
-  (FutureOr<T> Function(Report report) work, SendPort port) start,
+  (FutureOr<T> Function(Report report) work, SendPort port, int stop) start,
 ) async {
-  final (work, port) = start;
+  final (work, port, address) = start;
+  final stop = Pointer<Uint8>.fromAddress(address);
   final clock = Stopwatch()..start();
   try {
     final value = await work((part) {
+      if (stop.value != 0) throw const CancelledException();
       // A screen does not need more than 20 reports in a second.
       if (clock.elapsedMilliseconds < 50 && part < 1) return;
       clock.reset();

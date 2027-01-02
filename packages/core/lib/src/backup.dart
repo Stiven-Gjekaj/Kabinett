@@ -196,7 +196,7 @@ class Backups {
     try {
       built = await runJob(_packJob(copy.path, made), cancel: cancel);
     } finally {
-      if (copy.existsSync()) await copy.delete();
+      await deleteIfFree(copy);
     }
     final (data, hashes, things, copies) = built;
     final there = await place.lengths('$device/photos');

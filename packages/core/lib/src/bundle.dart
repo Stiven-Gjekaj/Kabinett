@@ -63,7 +63,7 @@ Future<void> exportBundle(
     }
   } finally {
     for (final each in [copy, zip]) {
-      if (each.existsSync()) await each.delete();
+      await deleteIfFree(each);
     }
   }
 }
@@ -201,7 +201,7 @@ class OpenedBundle {
       );
       return OpenedBundle._(data, staging, photos);
     } catch (_) {
-      await staging.delete(recursive: true);
+      await deleteIfFree(staging);
       rethrow;
     }
   }

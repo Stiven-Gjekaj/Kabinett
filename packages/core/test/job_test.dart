@@ -19,13 +19,33 @@ void main() {
         _writeForever(part),
         cancel: cancel,
         onProgress: (_) => cancel.stop(),
-        parts: [part],
+        parts: [part, '$part.closed'],
       ),
       throwsA(isA<CancelledException>()),
     );
     expect(folder.listSync(), isEmpty);
     await Future<void>.delayed(const Duration(milliseconds: 100));
     expect(folder.listSync(), isEmpty);
+  });
+
+  test('A job that stops closes its files', () async {
+    final cancel = Cancel();
+    await expectLater(
+      runJob(
+        _writeForever(part),
+        cancel: cancel,
+        onProgress: (_) => cancel.stop(),
+      ),
+      throwsA(isA<CancelledException>()),
+    );
+    expect(File('$part.closed').existsSync(), isTrue);
+  });
+
+  test('A job that gives no report stops too', () async {
+    final cancel = Cancel();
+    final job = runJob(_turnForever, cancel: cancel);
+    cancel.stop();
+    await expectLater(job, throwsA(isA<CancelledException>()));
   });
 
   test('A job that fails leaves no part', () async {
@@ -51,8 +71,20 @@ void Function(Report) _writeAndFail(String part) => (_) {
 };
 
 void Function(Report) _writeForever(String part) => (report) {
-  while (true) {
-    File(part).writeAsStringSync('x');
-    report(0.5);
+  final file = File(part).openSync(mode: FileMode.write);
+  try {
+    while (true) {
+      file.writeStringSync('x');
+      report(0.5);
+    }
+  } finally {
+    file.closeSync();
+    File('$part.closed').createSync();
   }
 };
+
+void _turnForever(Report report) {
+  for (var i = 0; ; i++) {
+    if (i < 0) return;
+  }
+}
