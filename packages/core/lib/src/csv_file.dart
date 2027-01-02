@@ -325,6 +325,19 @@ List<(String label, String target)> csvColumns(TypeDef type) {
   ];
 }
 
+/// The newest value of each copy.
+Future<Map<String, ValueRow>> _newestValues(KabinettDatabase db) async => {
+  for (final row
+      in await (db.select(db.copyValues)
+            ..where((v) => v.alive)
+            ..orderBy([
+              (v) => OrderingTerm(expression: v.date),
+              (v) => OrderingTerm(expression: v.id),
+            ]))
+          .get())
+    row.copyId: row,
+};
+
 /// Writes a collection as CSV, with one row for each copy.
 ///
 /// A thing without a copy has one row. A text that a spreadsheet can run as a
@@ -371,17 +384,7 @@ Future<String> exportCsv(Library library, String collectionId) async {
           .get()) {
     (tags[row.read<String>('thing')] ??= []).add(row.read('name'));
   }
-  final values = <String, Money>{};
-  for (final row
-      in await (db.select(db.copyValues)
-            ..where((v) => v.alive)
-            ..orderBy([
-              (v) => OrderingTerm(expression: v.date),
-              (v) => OrderingTerm(expression: v.id),
-            ]))
-          .get()) {
-    values[row.copyId] = Money(row.minor, row.currency);
-  }
+  final values = await _newestValues(db);
 
   String safe(String text) => _formulaStart.hasMatch(text) ? "'$text" : text;
   final rows = <List<Object?>>[
@@ -396,7 +399,10 @@ Future<String> exportCsv(Library library, String collectionId) async {
       final paid = copy?.paidMinor == null
           ? null
           : Money(copy!.paidMinor!, copy.paidCurrency!);
-      final value = values[copy?.id];
+      final newest = values[copy?.id];
+      final value = newest == null
+          ? null
+          : Money(newest.minor, newest.currency);
       rows.add([
         for (final (_, target) in columns)
           switch (CsvPart.of(target)) {
@@ -577,6 +583,7 @@ class _PlanMaker {
     this.tags,
     this.tagsOf,
     this.erased,
+    this.newest,
   );
 
   static Future<_PlanMaker> open(
@@ -635,6 +642,7 @@ class _PlanMaker {
       },
       tagsOf,
       {for (final row in await db.select(db.purges).get()) row.id},
+      await _newestValues(db),
     );
   }
 
@@ -649,6 +657,9 @@ class _PlanMaker {
   final Map<String, String> tags;
   final Map<String, Set<String>> tagsOf;
   final Set<String> erased;
+
+  /// The newest value of each copy.
+  final Map<String, ValueRow> newest;
 
   /// The things of the file by the id that they have in the file.
   final byFileId = <String, _Known>{};
@@ -708,7 +719,7 @@ class _PlanMaker {
     final values = fields(type.thingFields);
     final own = fields(type.copyFields);
     final currency = text(CsvPart.currency)?.toUpperCase() ?? options.currency;
-    Money? money(CsvPart part) {
+    Money? money(CsvPart part, String currency) {
       final cell = text(part);
       if (cell == null) return null;
       final amount = parseMoney(cell, currency);
@@ -716,8 +727,11 @@ class _PlanMaker {
       return amount;
     }
 
-    final paid = money(CsvPart.paid);
-    final worth = money(CsvPart.value);
+    final paid = money(CsvPart.paid, currency);
+    final worth = money(
+      CsvPart.value,
+      newest[text(CsvPart.copy)]?.currency ?? currency,
+    );
     String? acquired;
     if (text(CsvPart.acquired) case final String cell) {
       const date = FieldDef(key: 'd', label: 'd', kind: FieldKind.date);
@@ -803,6 +817,11 @@ class _PlanMaker {
         _tags(text(CsvPart.tags)).toSet(),
         fileCopy,
         copyFields(),
+        worth,
+        cells.containsKey(CsvPart.quantity.id) &&
+                mapped.contains(CsvPart.quantity.id)
+            ? quantity
+            : null,
         (target, reason) => plan.problems.add(problemOf(target, reason)),
       );
       return;
@@ -880,16 +899,29 @@ class _PlanMaker {
         'created': clock.wallMillis,
         ...fields,
       }),
-      if (worth != null)
-        Edit(RecordKind.value, newId(), {
-          'owner': id,
-          'money': worth.toJson(),
-          'date': DateTime.fromMillisecondsSinceEpoch(clock.wallMillis)
-              .toIso8601String()
-              .substring(0, 10),
-          'source': plan._source,
-        }),
+      if (worth != null) _value(id, worth),
     ];
+  }
+
+  /// Gives a copy its new value of today.
+  Edit _value(String copyId, Money worth) {
+    final today = DateTime.fromMillisecondsSinceEpoch(
+      plan._library.store.clock.wallMillis,
+    ).toIso8601String().substring(0, 10);
+    final old = newest[copyId];
+    // A value of today, or of a later day, gets the new amount. A second value
+    // with the same date has no clear order.
+    return old != null && old.date.compareTo(today) >= 0
+        ? Edit(RecordKind.value, old.id, {
+            'money': worth.toJson(),
+            'source': plan._source,
+          })
+        : Edit(RecordKind.value, newId(), {
+            'owner': copyId,
+            'money': worth.toJson(),
+            'date': today,
+            'source': plan._source,
+          });
   }
 
   /// Compares a row with its item. Only a real difference becomes an edit.
@@ -902,6 +934,8 @@ class _PlanMaker {
     Set<String> newTags,
     String? fileCopy,
     Map<String, Object?> copyFields,
+    Money? worth,
+    int? quantity,
     void Function(String target, String reason) problem,
   ) {
     final edits = <Edit>[];
@@ -956,14 +990,21 @@ class _PlanMaker {
       return change;
     }
 
+    bool isNewValue(CopyRow copy) {
+      final old = newest[copy.id];
+      return worth != null &&
+          (old?.minor != worth.minor || old?.currency != worth.currency);
+    }
+
     if (copy != null && usedCopies.add(copy.id)) {
       final change = differences(copy);
       if (change.isNotEmpty) edits.add(Edit(RecordKind.copy, copy.id, change));
+      if (isNewValue(copy)) edits.add(_value(copy.id, worth!));
     } else if (named && fileCopy == null) {
-      if (copyFields.isNotEmpty) {
-        // The user added a row for one more copy.
-        edits.addAll(_copy(thing.id, copyFields, null));
-        added = 1;
+      // The user added a row for one more copy.
+      added = quantity ?? (copyFields.isNotEmpty || worth != null ? 1 : 0);
+      for (var i = 0; i < added; i++) {
+        edits.addAll(_copy(thing.id, copyFields, worth));
       }
     } else if (named) {
       problem(
@@ -972,11 +1013,18 @@ class _PlanMaker {
             ? 'This item has no such copy. The copy did not change'
             : 'Two rows have this copy. Only the first one changes it',
       );
-    } else if (copyFields.isNotEmpty &&
-        all.every((copy) => differences(copy).isNotEmpty)) {
+    } else if ((copyFields.isNotEmpty || worth != null) &&
+        all.every((copy) => differences(copy).isNotEmpty || isNewValue(copy))) {
       problem(
         CsvPart.copy.id,
         'The file does not say which copy this is. No copy changed',
+      );
+    }
+    final here = named ? 1 : all.length;
+    if (quantity != null && added == 0 && quantity != here) {
+      problem(
+        CsvPart.quantity.id,
+        'The number of copies of an item that is here does not change',
       );
     }
     if (edits.isNotEmpty) plan._edits.add(edits);

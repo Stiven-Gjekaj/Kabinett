@@ -527,4 +527,76 @@ void main() {
     expect(twice.problems.single.line, 3);
     expect(twice.problems.single.value, copy);
   });
+
+  test('A changed value becomes a new value of the copy', () async {
+    Future<List<(String, int, String)>> valuesOf(String copy) async => [
+      for (final row in await store.db.select(store.db.copyValues).get())
+        if (row.copyId == copy) (row.date, row.minor, row.currency),
+    ]..sort((a, b) => a.$1.compareTo(b.$1));
+
+    final id = await library.addThing(
+      collection,
+      {'name': 'A'},
+      copyFields: {'paid': const Money(500, 'EUR').toJson()},
+    );
+    final copy = (await library.copiesOf(id)).single.id;
+    final today = TestWall().now.toLocal().toIso8601String().substring(0, 10);
+    await library.addValue(copy, const Money(1000, 'USD'), date: '2026-02-01');
+    // A cell with no currency keeps the currency of the old value.
+    await (await plan(await edited({'Value': '99.00'}))).apply();
+    expect(await valuesOf(copy), [
+      ('2026-02-01', 1000, 'USD'),
+      (today, 9900, 'USD'),
+    ]);
+    expect((await plan(await exportCsv(library, collection))).isEmpty, isTrue);
+
+    // A day has one value, so the last import of the day wins.
+    await (await plan(await edited({'Value': '98.00 USD'}))).apply();
+    expect((await valuesOf(copy)).last, (today, 9800, 'USD'));
+    expect(await valuesOf(copy), hasLength(2));
+
+    // A new row for one more copy keeps its value and its number of copies.
+    final more = await plan(
+      '${await edited({'Copy id': '', 'Value': '7.00 EUR'})}\n',
+    );
+    await more.apply();
+    final added = (await library.copiesOf(id)).where((c) => c.id != copy);
+    expect((await valuesOf(added.single.id)).single.$2, 700);
+  });
+
+  test('A bad number of copies adds no copy to an item', () async {
+    final id = await library.addThing(collection, {'name': 'A'});
+    final result = await plan(
+      'Thing id,Copy id,Name,Quantity\n$id,,A,many\n',
+      options: const CsvOptions(currency: 'EUR', leaveOutBadValues: true),
+    );
+    expect(result.problems.single.column, 'Quantity');
+    expect(result.newCopies, 0);
+  });
+
+  test('A number of copies does not change the copies of an item', () async {
+    final id = await library.addThing(collection, {'name': 'A'});
+    final copy = (await library.copiesOf(id)).single.id;
+    final result = await plan(
+      'Thing id,Copy id,Name,Number of copies\n'
+      '$id,$copy,A,3\n'
+      '$id,$copy,A,1\n'
+      '$id,,A,2\n',
+      map: const CsvMap(
+        id: 'x',
+        name: 'X',
+        typeId: cardTypeId,
+        needs: [],
+        columns: [
+          CsvColumn('Thing id', '_thing'),
+          CsvColumn('Copy id', '_copy'),
+          CsvColumn('Name', 'name'),
+          CsvColumn('Number of copies', '_quantity'),
+        ],
+      ),
+    );
+    final problem = result.problems.first;
+    expect((problem.line, problem.column), (2, 'Number of copies'));
+    expect(result.newCopies, 2);
+  });
 }
