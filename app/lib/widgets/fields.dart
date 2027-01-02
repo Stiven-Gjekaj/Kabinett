@@ -632,23 +632,33 @@ Future<String?> askCurrency(BuildContext context, String now) async {
 String money(Money money) => '${moneyText(money)} ${money.currency}';
 
 /// Asks for the value of one field. A record with null means an empty field.
+///
+/// Without [mayBeEmpty] the user can save only a value.
 Future<(Object?,)?> askField(
   BuildContext context,
   FieldDef field, {
   Object? value,
   String? collectionId,
   bool onCopy = false,
+  bool mayBeEmpty = true,
 }) => showDialog<(Object?,)>(
   context: context,
-  builder: (_) => _FieldDialog(field, value, collectionId, onCopy),
+  builder: (_) => _FieldDialog(field, value, collectionId, onCopy, mayBeEmpty),
 );
 
 class _FieldDialog extends StatefulWidget {
-  const _FieldDialog(this.field, this.value, this.collectionId, this.onCopy);
+  const _FieldDialog(
+    this.field,
+    this.value,
+    this.collectionId,
+    this.onCopy,
+    this.mayBeEmpty,
+  );
   final FieldDef field;
   final Object? value;
   final String? collectionId;
   final bool onCopy;
+  final bool mayBeEmpty;
 
   @override
   State<_FieldDialog> createState() => _FieldDialogState();
@@ -658,8 +668,12 @@ class _FieldDialogState extends State<_FieldDialog> {
   late Object? _value = widget.value;
   String? _problem;
 
+  bool get _canSave =>
+      _problem == null &&
+      (widget.mayBeEmpty || displayText(_value).trim().isNotEmpty);
+
   void _save() {
-    if (_problem == null) Navigator.pop(context, (_value,));
+    if (_canSave) Navigator.pop(context, (_value,));
   }
 
   @override
@@ -690,7 +704,7 @@ class _FieldDialogState extends State<_FieldDialog> {
         child: Text(context.t.cancel),
       ),
       FilledButton(
-        onPressed: _problem != null ? null : _save,
+        onPressed: _canSave ? _save : null,
         child: Text(context.t.save),
       ),
     ],

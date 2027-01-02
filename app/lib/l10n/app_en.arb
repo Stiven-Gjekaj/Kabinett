@@ -159,6 +159,7 @@
   "setCondition": "Set the condition",
   "export": "Export",
   "changedMany": "{n, plural, =1{1 item changed} other{{n} items changed}}",
+  "emptyMany": "Empty \"{field}\" of {n, plural, =1{1 item} other{{n} items}}?",
   "noTags": "There are no tags.",
   "deleteMany": "{n, plural, =1{Delete 1 item?} other{Delete {n} items?}}",
   "deleteHelp": "The items go to the trash. You can restore them from there.",
