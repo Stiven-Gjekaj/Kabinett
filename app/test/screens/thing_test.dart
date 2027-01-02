@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kabinett/data/queries.dart';
 import 'package:kabinett/data/services.dart';
+import 'package:kabinett/widgets/ask.dart';
 import 'package:kabinett_core/kabinett_core.dart' hide Finder;
 import 'package:material_ui/material_ui.dart';
 
@@ -202,5 +203,26 @@ void main() {
       [for (var i = 1; i <= 12; i++) i],
     );
     await waitFor(tester, find.textContaining('0.12 EUR'));
+  });
+
+  testWidgets('a note has a limit, and an old long note stays whole', (
+    tester,
+  ) async {
+    await phone(tester);
+    final app = await newApp(tester);
+    await showApp(tester, app);
+    final context = tester.element(find.byType(NavigationBar));
+
+    Future<String?> type(String initial, String text) async {
+      final answer = askText(context, title: 'Note', initial: initial);
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField).last, text);
+      await tap(tester, find.text(texts.save));
+      return answer;
+    }
+
+    expect(await type('', 'a' * (maxLongText + 5)), hasLength(maxLongText));
+    final old = 'b' * (maxLongText + 50);
+    expect(await type(old, old.substring(1)), old.substring(1));
   });
 }

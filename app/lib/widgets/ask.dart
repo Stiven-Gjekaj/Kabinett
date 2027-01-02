@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
 
+import 'package:flutter/services.dart';
 import 'package:kabinett_core/kabinett_core.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -195,6 +197,12 @@ class _TextDialogState extends State<_TextDialog> {
                 enableSuggestions: !widget.secret,
                 minLines: widget.lines,
                 maxLines: widget.lines == 1 ? 1 : 12,
+                inputFormatters: [
+                  // An old text can be longer, and an edit must not cut it.
+                  LengthLimitingTextInputFormatter(
+                    max(maxLongText, widget.initial.length),
+                  ),
+                ],
                 onChanged: (_) => setState(() => _problem = null),
                 onSubmitted: widget.lines == 1 ? (_) => _done() : null,
                 decoration: InputDecoration(
