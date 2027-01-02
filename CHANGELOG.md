@@ -93,6 +93,7 @@ Import and export:
 - A file of BoardGameGeek keeps the currency of each value, and very old games
   go in.
 - A PDF report with many copies or long notes is complete.
+- On Windows, you can stop an export with no error.
 - An amount such as 0.500 is a half, and ¥ is yuan if your currency is the yuan.
 
 Items, types, and sources:
