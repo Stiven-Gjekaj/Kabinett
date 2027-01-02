@@ -239,9 +239,16 @@ class _DevicesScreenState extends State<DevicesScreen> {
                 future: _peers(),
                 builder: (context, found) {
                   final peers = found.data ?? const <PeerRow>[];
-                  if (peers.isEmpty) return Text(t.noDevices);
                   return Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
+                      if (app.sync.wasRemoved)
+                        NoteCard(
+                          icon: Icons.link_off,
+                          text: t.syncRemoved,
+                          isWarning: true,
+                        ),
+                      if (peers.isEmpty) Text(t.noDevices),
                       for (final peer in peers)
                         _PeerTile(
                           peer: peer,
