@@ -174,9 +174,14 @@ class LinkWindow {
   }
 }
 
-Future<bool> _askInTime(Future<bool> answer, SyncChannel channel) => answer
-    .timeout(linkTime, onTimeout: () => false)
-    .then((yes) => yes && !channel.isClosed);
+/// Waits for the person. After a no, or after no answer in time, it tells the
+/// other device and stops the link.
+Future<void> _needYes(SyncChannel channel, Future<bool> answer) async {
+  final yes = await answer.timeout(linkTime, onTimeout: () => false);
+  if (yes && !channel.isClosed) return;
+  await _send(channel, 'no');
+  throw const SyncException(SyncStop.linkDeclined);
+}
 
 Map<String, Object?> _identity(DeviceIdentity me) => {
   'step': 'identity',
@@ -261,10 +266,7 @@ Future<DeviceIdentity> answerLink(
       );
       await _send(channel, 'value', mine);
       final digits = linkDigits(theirs, mine, hash);
-      if (!await _askInTime(window.askDigits(digits), channel)) {
-        await _send(channel, 'no');
-        throw const SyncException(SyncStop.linkDeclined);
-      }
+      await _needYes(channel, window.askDigits(digits));
       await channel.send(SyncMessage(MessageKind.link, _identity(me)));
     }
     // The other person looks at a question too.
@@ -334,10 +336,7 @@ Future<DeviceIdentity> linkWithCode(
     channel,
     me,
   );
-  if (!await _askInTime(ask(other.name), channel)) {
-    await _send(channel, 'no');
-    throw const SyncException(SyncStop.linkDeclined);
-  }
+  await _needYes(channel, ask(other.name));
   return _finishLink(channel, me, other, save);
 }
 
@@ -361,10 +360,7 @@ Future<DeviceIdentity> linkWithDigits(
   if (!_equal(commit, _mac(theirs, 'commit', hash))) {
     throw const SyncException(SyncStop.linkWrong);
   }
-  if (!await _askInTime(ask(linkDigits(mine, theirs, hash)), channel)) {
-    await _send(channel, 'no');
-    throw const SyncException(SyncStop.linkDeclined);
-  }
+  await _needYes(channel, ask(linkDigits(mine, theirs, hash)));
   final other = _readIdentity(
     await channel.expect(MessageKind.link, within: linkTime),
     channel,
