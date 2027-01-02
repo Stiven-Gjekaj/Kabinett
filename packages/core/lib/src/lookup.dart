@@ -12,7 +12,7 @@ import 'text.dart';
 import 'type_def.dart';
 
 const _maxResponse = 24 * 1024 * 1024;
-const _maxPages = 60;
+const _maxPages = 200;
 const _maxRedirects = 3;
 
 enum LookupProblem {
@@ -426,7 +426,14 @@ class LookupClient {
     final out = <T>[];
     Uri? uri;
     final seen = <String>{};
-    for (var page = 1; page <= _maxPages; page++) {
+    for (var page = 1; ; page++) {
+      if (page > _maxPages) {
+        // A part of a set looks like a full set, so it is not an answer.
+        throw const LookupException(
+          LookupProblem.badAnswer,
+          'The set has too many pages',
+        );
+      }
       final values = {...slots, 'page': '$page'};
       uri ??= _uri(request, values);
       Object? json;

@@ -356,6 +356,33 @@ void main() {
     );
   });
 
+  test('A set with many pages is complete, or it is an error', () async {
+    final type = typeWith({
+      'sets': {
+        'url': 'https://api.example.com/sets',
+        'items': 'data',
+        'next': 'next',
+        'id': 'id',
+        'name': 'name',
+      },
+    });
+    Future<List<LookupSet>> read(int pages) => LookupClient(
+      SavedTransport({
+        for (var i = 1; i <= pages; i++)
+          'https://api.example.com/sets${i == 1 ? '' : '/$i'}': {
+            'data': [
+              {'id': '$i', 'name': 'Set $i'},
+            ],
+            if (i < pages) 'next': 'https://api.example.com/sets/${i + 1}',
+          },
+      }),
+      wait: (_) async {},
+    ).sets(type);
+    expect(await read(80), hasLength(80));
+    expect(await read(200), hasLength(200));
+    await expectLater(read(201), problem(LookupProblem.badAnswer));
+  });
+
   test('A value rule replaces, joins, and shortens', () async {
     final type = typeWith({
       'search': {
