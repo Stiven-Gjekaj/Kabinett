@@ -11,7 +11,7 @@ import 'store.dart';
 import 'sync_channel.dart';
 
 const _batchRows = 2000;
-const _maxBatchText = 6 * 1024 * 1024;
+const _maxBatchBytes = 6 * 1024 * 1024;
 const _photoPart = 256 * 1024;
 const _maxAnswers = 16;
 
@@ -75,6 +75,34 @@ SyncMessage syncHello(Store store, String name, [PeerRow? peer]) =>
       if (peer != null) 'have': peer.received,
       if (peer?.database != null) 'of': peer!.database,
     });
+
+/// The largest number of bytes that [json] needs in a message before the
+/// compression. The other device counts these bytes, and not the letters.
+int jsonBytes(Object? json) => switch (json) {
+  final String text => text.codeUnits.fold(
+    3,
+    (sum, unit) =>
+        sum +
+        switch (unit) {
+          0x22 || 0x5c => 2,
+          < 0x20 => 6,
+          < 0x80 => 1,
+          < 0x800 => 2,
+          // Half of a pair without the other half becomes an escape.
+          >= 0xd800 && < 0xe000 => 6,
+          _ => 3,
+        },
+  ),
+  final List<Object?> list => list.fold(
+    2,
+    (sum, each) => sum + 1 + jsonBytes(each),
+  ),
+  final Map<String, Object?> map => map.entries.fold(
+    2,
+    (sum, each) => sum + 2 + jsonBytes(each.key) + jsonBytes(each.value),
+  ),
+  _ => '$json'.length,
+};
 
 /// What this device remembers about a linked device, next to its row.
 ///
@@ -351,7 +379,7 @@ class SyncSession {
         ],
         'last': rows.last,
       };
-      if (limit > 1 && _size(json) > _maxBatchText) {
+      if (limit > 1 && jsonBytes(json) > _maxBatchBytes) {
         limit ~/= 4;
         if (limit < 1) limit = 1;
         continue;
@@ -366,16 +394,6 @@ class SyncSession {
       return;
     }
   }
-
-  static int _size(Object? json) => switch (json) {
-    final String text => text.length + 3,
-    final List<Object?> list => list.fold(2, (sum, each) => sum + _size(each)),
-    final Map<String, Object?> map => map.entries.fold(
-      2,
-      (sum, each) => sum + each.key.length + 4 + _size(each.value),
-    ),
-    _ => 8,
-  };
 
   Future<void> _answerWant(SyncMessage message) async {
     final hash = message.text('hash') ?? '';

@@ -735,6 +735,48 @@ void main() {
     await synced(a, b);
   });
 
+  test('the size of a message counts bytes, and never too few', () {
+    for (final json in <Object?>[
+      'Latin',
+      '\u6f22\u5b57',
+      '\u00fc\u{1f600}\ud83d',
+      '"\\\n\u0001',
+      [1, -2.5, null, true, 'x', <Object?>[], 1e300],
+      {
+        'a"': {'b': <Object?>[]},
+        '\u6f22': -123456789012,
+      },
+    ]) {
+      final real = utf8.encode(jsonEncode(json)).length;
+      expect(jsonBytes(json), greaterThanOrEqualTo(real), reason: '$json');
+      expect(jsonBytes(json), lessThanOrEqualTo(3 * real + 4), reason: '$json');
+    }
+  });
+
+  test('long texts in Japanese go across, also to version 1.0.0', () async {
+    final a = await device('A');
+    final b = await device('B');
+    final first = await FirstVersion.start(sodium, net, wall);
+    addTearDown(first.close);
+    final collection = await addCollection(a.store);
+    await a.store.write([
+      for (var i = 0; i < 700; i++)
+        Edit(RecordKind.thing, newId(), {
+          'owner': collection,
+          'v:name': 'T$i',
+          'v:about': '\u6f22' * 8600,
+        }),
+    ]);
+    await b.link(a);
+    await synced(a, b);
+    await first.link(a);
+    await first.connect(a);
+    await until(
+      () async =>
+          await a.store.fingerprint() == await first.store.fingerprint(),
+    );
+  });
+
   group('An old copy of a database', () {
     late Directory folder;
     late File file;
