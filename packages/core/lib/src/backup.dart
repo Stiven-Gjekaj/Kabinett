@@ -199,11 +199,18 @@ class Backups {
       if (copy.existsSync()) await copy.delete();
     }
     final (data, hashes, things, copies) = built;
-    final present = hashes.where(photos.has).toSet();
     final there = await place.lengths('$device/photos');
+    // A photo can be gone from the app, for example after a restore without a
+    // network. The folder can be the only place that still has it.
+    final present = {
+      for (final hash in hashes)
+        if (photos.has(hash) || there.containsKey('$hash.jpg')) hash,
+    };
     var done = 0;
     for (final hash in present) {
       cancel?.check();
+      onProgress?.call(++done / present.length * 0.9);
+      if (!photos.has(hash)) continue;
       final photo = photos.file(hash);
       final name = '$hash.jpg';
       // A cloud folder can make a file empty or cut it.
@@ -211,7 +218,6 @@ class Backups {
           there[name] != null && there[name] != await photo.length()) {
         await place.write('$device/photos/$name', await photo.readAsBytes());
       }
-      onProgress?.call(++done / present.length * 0.9);
     }
     final folder = '$device/backups/${_timeName(made)}-${reason.name}';
     final info = BackupInfo(

@@ -641,6 +641,23 @@ void main() {
       expect((await make()).photos, {hash});
     });
 
+    test('keeps a photo that is not in the app now', () async {
+      await make();
+      await app.photos.remove([hash]);
+      for (var i = 0; i < keptBackups; i++) {
+        await make();
+      }
+      final info = (await backups.list()).last;
+      final (_, missing) = await backups.restore(
+        info,
+        app.store,
+        app.photos,
+        RestoreMode.bringBack,
+      );
+      expect(missing, 0);
+      expect(app.photos.has(hash), isTrue);
+    });
+
     test('that stops halfway leaves no files', () async {
       await make();
       final before = filesIn(outside);
