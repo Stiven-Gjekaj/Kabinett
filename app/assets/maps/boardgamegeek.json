@@ -152,6 +152,10 @@
       }
     },
     {
+      "column": "cv_currency",
+      "to": "_value_currency"
+    },
+    {
       "column": "acquisitiondate",
       "to": "_acquired"
     },

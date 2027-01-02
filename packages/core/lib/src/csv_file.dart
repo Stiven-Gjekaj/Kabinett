@@ -31,6 +31,7 @@ enum CsvPart {
   wanted('_wanted', 'On the wishlist'),
   quantity('_quantity', 'Number of copies'),
   value('_value', 'Value'),
+  valueCurrency('_value_currency', 'Currency of the value'),
   thing('_thing', 'Thing id'),
   copy('_copy', 'Copy id');
 
@@ -310,7 +311,9 @@ List<(String label, String target)> csvColumns(TypeDef type) {
 
   final parts = [
     for (final part in CsvPart.values)
-      if (part != CsvPart.quantity) (free(part.label, part.id), part.id),
+      // An export writes the currency of a value next to its amount.
+      if (part != CsvPart.quantity && part != CsvPart.valueCurrency)
+        (free(part.label, part.id), part.id),
   ];
   return [
     parts.firstWhere((each) => each.$2 == CsvPart.thing.id),
@@ -469,7 +472,7 @@ Future<String> exportCsv(Library library, String collectionId) async {
             CsvPart.wanted => displayText(thing.wanted),
             CsvPart.value =>
               value == null ? '' : '${moneyText(value)} ${value.currency}',
-            CsvPart.quantity => '',
+            CsvPart.quantity || CsvPart.valueCurrency => '',
             null => switch (type.thingField(target) != null
                 ? fields[target]
                 : own[target]) {
@@ -784,7 +787,9 @@ class _PlanMaker {
     final paid = money(CsvPart.paid, currency);
     final worth = money(
       CsvPart.value,
-      newest[text(CsvPart.copy)]?.currency ?? currency,
+      text(CsvPart.valueCurrency)?.toUpperCase() ??
+          newest[text(CsvPart.copy)]?.currency ??
+          currency,
     );
     String? acquired;
     if (text(CsvPart.acquired) case final String cell) {

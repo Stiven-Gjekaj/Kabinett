@@ -234,4 +234,26 @@ Count,Tradelist Count,Name,Edition,Edition Code,Card Number,Condition,Language,F
       );
     }
   });
+
+  const games =
+      'objectname,objectid,collid,own,yearpublished,pricepaid,pp_currency,'
+      'currvalue,cv_currency';
+
+  test('A value of BoardGameGeek has its own currency', () async {
+    final (_, things, library) = await import(
+      'boardgamegeek.json',
+      '$games\nA,1,1,1,1999,20.00,USD,30.00,EUR\n'
+          'B,2,2,1,1999,20.00,USD,30.00,\n',
+    );
+    final values = {
+      for (final row in await library.db.select(library.db.copyValues).get())
+        row.copyId: row.currency,
+    };
+    final currencies = [
+      for (final thing in things)
+        for (final copy in await library.copiesOf(thing.id))
+          (copy.paidCurrency, values[copy.id]),
+    ];
+    expect(currencies, [('USD', 'EUR'), ('USD', 'USD')]);
+  });
 }
