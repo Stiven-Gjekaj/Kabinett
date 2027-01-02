@@ -397,10 +397,16 @@ class _SetScreenState extends State<SetScreen> {
                       Positioned(
                         right: 4,
                         top: 4,
-                        child: Icon(
-                          Icons.check_circle,
-                          size: 20,
-                          color: context.colors.primary,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: context.colors.surface,
+                            shape: BoxShape.circle,
+                          ),
+                          child: Icon(
+                            Icons.check_circle,
+                            size: 20,
+                            color: context.colors.primary,
+                          ),
                         ),
                       ),
                   ],
