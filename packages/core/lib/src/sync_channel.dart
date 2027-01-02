@@ -20,6 +20,9 @@ const maxSyncMessage = 16 * 1024 * 1024;
 /// a message has less than 1 KB in each version.
 const maxFirstMessage = 16 * 1024;
 const _handshakeTime = Duration(seconds: 10);
+
+/// The longest wait for a device that must read why the connection ends.
+const _refuseTime = Duration(seconds: 2);
 final _prologue = utf8.encode('Kabinett sync 1');
 
 /// The reason why two devices do not sync.
@@ -431,7 +434,11 @@ class SyncChannel {
   }
 
   /// Tells the reason to the other side, and closes.
+  ///
+  /// A device that reads nothing does not hear the reason, but the connection
+  /// ends.
   Future<void> refuse(SyncStop stop) async {
+    final timer = Timer(_refuseTime, close);
     try {
       // The other side reads the reason as a text about itself.
       final reason = stop == SyncStop.removedHere ? SyncStop.removed : stop;
@@ -441,6 +448,7 @@ class SyncChannel {
     } on SyncException {
       // The other side is gone.
     } finally {
+      timer.cancel();
       close();
     }
   }

@@ -89,6 +89,9 @@ class SyncService {
   final Dial _dial;
 
   NoiseKeys? _keys;
+
+  /// The removed devices that already caused a new key.
+  final _renewedFor = <String>{};
   ServerSocket? _server;
   StreamSubscription<void>? _serving;
   StreamSubscription<void>? _finding;
@@ -430,6 +433,10 @@ class SyncService {
       throw const SyncException(SyncStop.removedHere);
     }
     final me = await _me();
+    // A connection of the old link would write its old count into the new one.
+    final old = _sessions[other.device];
+    old?.session.stop();
+    await old?.ended.future;
     await db.transaction(() async {
       // The same key or the same device cannot be there two times.
       await (db.delete(db.peers)..where(
@@ -573,17 +580,23 @@ class SyncService {
     final SyncChannel channel;
     final SyncMessage hello;
     SyncChannel? shaken;
+    NoiseKeys? keys;
     try {
-      channel = shaken = await SyncChannel.answer(
-        sodium,
-        link,
-        await _ownKeys(),
-      );
+      keys = await _ownKeys();
+      channel = shaken = await SyncChannel.answer(sodium, link, keys);
       hello = await channel.expect(MessageKind.hello);
     } on SyncException catch (error) {
       link.close();
       if (shaken != null && error.stop == SyncStop.removed) {
-        await _forget(shaken.remoteKey);
+        // Two devices can remove each other. Then none of them has a link, and
+        // only a new key makes a new one possible. One new key is sufficient,
+        // because the other device also needs one.
+        final key = keyText(shaken.remoteKey);
+        final isMutual =
+            await _isRemoved(key) &&
+            identical(keys, _keys) &&
+            _renewedFor.add(key);
+        await _forget(shaken.remoteKey, isLinking: isMutual);
       }
       return;
     } finally {
@@ -757,14 +770,16 @@ class SyncService {
     _sessions[peer.device] = live;
     _status[peer.device] = const PeerStatus(PeerPhase.syncing);
     _tell();
-    final name = hello.text('name');
-    if (name != null && name.isNotEmpty && name != peer.name) {
-      final db = store.db;
-      await (db.update(db.peers)..where((p) => p.device.equals(peer.device)))
-          .write(PeersCompanion(name: Value(name)));
-    }
     Object? reason;
     try {
+      // Each end, also a failed write, must come to the code below. A stop
+      // waits for it.
+      final name = hello.text('name');
+      if (name != null && name.isNotEmpty && name != peer.name) {
+        final db = store.db;
+        await (db.update(db.peers)..where((p) => p.device.equals(peer.device)))
+            .write(PeersCompanion(name: Value(name)));
+      }
       await session.run();
     } on SyncException catch (error) {
       reason = error;

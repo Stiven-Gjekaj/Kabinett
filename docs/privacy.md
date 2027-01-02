@@ -13,6 +13,7 @@ The app uses the network only in these cases:
 | You save a key for a source | The app sends the key to the host of that source only, with each search there. |
 | You open a link | Your browser opens the page, and its host gets what the browser sends. |
 | You turn on sync | The app is visible on your own Wi-Fi. Your linked devices get your collections, in an encrypted connection. |
+| You select the model of the AI helper | The provider that you selected gets your network address, and your key if it needs one. The app asks it for the list of its models, and sends no photo. |
 | You use the AI helper | The provider that you selected gets one photo, the name of the type, and the names of its fields with their help, options, and units. It also gets the name of the model, your network address, and your key if it needs one. An option can hold your own words, for example the name of a shop. The provider can keep all this for a time. The helper is off until you add your own key, and the app asks before it sends a photo. |
 
 More facts:

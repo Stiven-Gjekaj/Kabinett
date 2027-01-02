@@ -94,6 +94,33 @@ void main() {
       expect(titles.map((t) => t.title), unorderedEquals(['From A', 'From B']));
     });
 
+    test('a new link of connected devices brings a lost item', () async {
+      final a = await device('A', alone: true);
+      final b = await device('B', alone: true);
+      final collection = await addCollection(a.store);
+      await b.link(a);
+      await synced(a, b);
+      await b.service.stop();
+      await until(() => a.statusOf(b).phase == PeerPhase.away);
+      await addThing(a.store, collection, {'name': 'Lost'});
+      // B counts a row that it does not have. Version 1.0.0 can do this.
+      await PeerNotes(a.store.db, b.store.deviceId).setGiven(null);
+      await b.store.db.customStatement('UPDATE peers SET received = ?', [
+        a.store.lastSeq,
+      ]);
+      await b.service.start();
+      bool isSynced() =>
+          a.statusOf(b).phase == PeerPhase.synced &&
+          b.statusOf(a).phase == PeerPhase.synced;
+      await until(isSynced);
+      expect(await b.store.db.select(b.store.db.things).get(), isEmpty);
+
+      await b.link(a);
+      await synced(a, b);
+      final things = await b.store.db.select(b.store.db.things).get();
+      expect(things.single.title, 'Lost');
+    });
+
     test('six digits link two devices when both people say yes', () async {
       final a = await device('A');
       final b = await device('B');
@@ -590,6 +617,42 @@ void main() {
     expect(await b.store.db.select(b.store.db.collections).get(), isEmpty);
   });
 
+  test('a removal ends also when the other device reads nothing', () async {
+    final a = await device('A');
+    final b = await device('B');
+    final collection = await addCollection(a.store);
+    final thing = await addThing(a.store, collection, {'name': 'X'});
+    final hash = await a.photos.add(picture(7, side: 1400));
+    await a.library.addPhoto(thing, RecordKind.thing, hash);
+    await b.link(a);
+    await b.service.stop();
+    await until(() => a.statusOf(b).phase == PeerPhase.away);
+    final channel = await SyncChannel.connect(
+      sodium,
+      await dialSocket('127.0.0.1', a.service.listeningPort!),
+      NoiseKeys.fromSecret(sodium, b.keys.secret!),
+      accept: (_) => true,
+    );
+    addTearDown(channel.close);
+    await channel.send(syncHello(b.store, 'B'));
+    await channel.expect(MessageKind.hello);
+    // The answers need more room than the network has.
+    for (var i = 0; i < 14; i++) {
+      await channel.send(
+        SyncMessage(MessageKind.want, {
+          'hash': hash,
+          'small': false,
+          'from': 0,
+        }),
+      );
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    await a.service
+        .remove(b.store.deviceId)
+        .timeout(const Duration(seconds: 6));
+    expect(await a.service.peers(), isEmpty);
+  });
+
   test('a link to a removed device keeps the other links', () async {
     final a = await device('A', alone: true);
     final b = await device('B', alone: true);
@@ -618,6 +681,42 @@ void main() {
     await synced(a, b);
   });
 
+  for (final isCode in [true, false]) {
+    final how = isCode ? 'a code' : 'digits';
+    test('two devices that removed each other link with $how', () async {
+      final a = await device('A', alone: true);
+      final b = await device('B', alone: true);
+      await b.link(a);
+      await synced(a, b);
+      await b.service.stop();
+      await until(() => a.statusOf(b).phase == PeerPhase.away);
+      await a.service.remove(b.store.deviceId);
+      await a.service.stop();
+      await b.service.remove(a.store.deviceId);
+
+      Future<void> link() async {
+        if (isCode) {
+          await a.link(b);
+          return;
+        }
+        await b.service.openWindow(askDigits: (_) async => true);
+        await a.service.linkByDigits(
+          ['127.0.0.1'],
+          b.service.listeningPort!,
+          (_) async => true,
+        );
+      }
+
+      // Each device hears that it is removed, and makes a new key.
+      final oldKey = b.keys.secret;
+      await expectLater(link(), stops(SyncStop.removedHere));
+      await until(() => b.keys.secret != oldKey);
+      await expectLater(link(), stops(SyncStop.removed));
+      await link();
+      await synced(a, b);
+    });
+  }
+
   test('a removed device that links with digits hears it', () async {
     final a = await device('A', alone: true);
     final b = await device('B', alone: true);
@@ -643,6 +742,37 @@ void main() {
     await digits();
     await synced(b, c);
     expect(await b.service.peers(), hasLength(2));
+  });
+
+  test('a removed device causes one new key only', () async {
+    final a = await device('A', alone: true);
+    final b = await device('B', alone: true);
+    await b.link(a);
+    final old = NoiseKeys.fromSecret(sodium, b.keys.secret!);
+    await b.service.stop();
+    await until(() => a.statusOf(b).phase == PeerPhase.away);
+    await a.service.remove(b.store.deviceId);
+    Future<void> say() async {
+      final channel = await SyncChannel.connect(
+        sodium,
+        await dialSocket('127.0.0.1', a.service.listeningPort!),
+        old,
+        accept: (_) => true,
+      );
+      await channel.refuse(SyncStop.removed);
+    }
+
+    final first = a.keys.secret;
+    await say();
+    await until(() => a.keys.secret != first);
+    final second = a.keys.secret;
+    final (window, _) = await a.service.openWindow(
+      askDigits: (_) async => false,
+    );
+    await say();
+    await Future<void>.delayed(const Duration(milliseconds: 300));
+    expect(a.keys.secret, second);
+    expect(window.isOpen, isTrue);
   });
 
   test('a device that says "removed" ends only its own link', () async {
@@ -898,6 +1028,33 @@ void main() {
       await starts;
       expect(code.port, a.service.listeningPort);
     });
+  });
+
+  test('a stop ends after the new name of a device was not saved', () async {
+    final a = await device('A', alone: true);
+    final b = await device('B', alone: true);
+    await b.link(a);
+    await synced(a, b);
+    await b.service.stop();
+    final db = b.store.db;
+    await db.customStatement("UPDATE peers SET name = 'Old name'");
+    await db.customStatement(
+      'CREATE TRIGGER no_room BEFORE UPDATE OF name ON peers '
+      "BEGIN SELECT RAISE(ABORT, 'The disk is full'); END",
+    );
+    final states = <PeerPhase>[];
+    final heard = b.service.changes.listen(
+      (_) => states.add(b.statusOf(a).phase),
+    );
+    addTearDown(heard.cancel);
+    await b.service.start();
+    await until(() => states.contains(PeerPhase.syncing));
+    await db.customSelect('SELECT 1').get();
+    await b.service.stop().timeout(const Duration(seconds: 5));
+    await db.customStatement('DROP TRIGGER no_room');
+    await b.service.start();
+    await synced(a, b);
+    expect((await b.service.peers()).single.name, 'A');
   });
 
   test('a close waits for a search that still uses the database', () async {
