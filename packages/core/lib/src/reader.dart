@@ -1,4 +1,6 @@
 import 'dart:convert';
+import 'dart:io';
+import 'dart:typed_data';
 
 /// A file is not valid. The message names the problem for the user.
 class InvalidFileException implements Exception {
@@ -152,4 +154,38 @@ Object? decodeUntrusted(
   } on FormatException {
     throw const InvalidFileException('The file is not correct JSON');
   }
+}
+
+/// Unpacks gzip data, and stops when the result has more than [limit] bytes. A
+/// small file can hide data that fills the memory.
+///
+/// Throws a [FormatException] if the data is damaged.
+Uint8List gunzip(Uint8List packed, int limit) {
+  final out = BytesBuilder(copy: false);
+  final sink = gzip.decoder.startChunkedConversion(_LimitSink(out, limit));
+  const step = 1 << 14;
+  for (var at = 0; at < packed.length; at += step) {
+    final end = at + step < packed.length ? at + step : packed.length;
+    sink.add(Uint8List.sublistView(packed, at, end));
+  }
+  sink.close();
+  return out.takeBytes();
+}
+
+class _LimitSink implements Sink<List<int>> {
+  _LimitSink(this.out, this.limit);
+
+  final BytesBuilder out;
+  final int limit;
+
+  @override
+  void add(List<int> data) {
+    if (out.length + data.length > limit) {
+      throw const InvalidFileException('The file is too large when unpacked');
+    }
+    out.add(data);
+  }
+
+  @override
+  void close() {}
 }

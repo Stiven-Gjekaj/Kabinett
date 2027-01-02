@@ -374,8 +374,15 @@ class Backups {
     return runJob(_openJob(bytes));
   }
 
-  static DataFile Function(Report) _openJob(Uint8List bytes) =>
-      (report) => parseDataFile(_gunzip(bytes), report: report);
+  static DataFile Function(Report) _openJob(Uint8List bytes) => (report) {
+    final Uint8List data;
+    try {
+      data = gunzip(bytes, maxDataBytes);
+    } on FormatException {
+      throw const InvalidFileException('The backup is damaged');
+    }
+    return parseDataFile(data, report: report);
+  };
 
   /// Restores a backup. Gives the result and the number of missing photos.
   Future<(RestoreResult, int)> restore(
@@ -424,42 +431,6 @@ class Backups {
       return null;
     }
   }
-}
-
-Uint8List _gunzip(Uint8List bytes) {
-  final out = BytesBuilder(copy: false);
-  final sink = gzip.decoder.startChunkedConversion(
-    _LimitSink(out, maxDataBytes),
-  );
-  try {
-    const step = 1 << 16;
-    for (var at = 0; at < bytes.length; at += step) {
-      final end = at + step < bytes.length ? at + step : bytes.length;
-      sink.add(Uint8List.sublistView(bytes, at, end));
-    }
-    sink.close();
-  } on FormatException {
-    throw const InvalidFileException('The backup is damaged');
-  }
-  return out.takeBytes();
-}
-
-class _LimitSink implements Sink<List<int>> {
-  _LimitSink(this.out, this.limit);
-
-  final BytesBuilder out;
-  final int limit;
-
-  @override
-  void add(List<int> data) {
-    if (out.length + data.length > limit) {
-      throw const InvalidFileException('The file is too large when unpacked');
-    }
-    out.add(data);
-  }
-
-  @override
-  void close() {}
 }
 
 /// Copies the database file before a migration. Gives null if there is none.

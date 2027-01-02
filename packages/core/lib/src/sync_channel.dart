@@ -165,7 +165,7 @@ class SyncMessage {
     }
     try {
       final text = utf8.decode(
-        _unpack(Uint8List.sublistView(content, 4, 4 + head), limit),
+        gunzip(Uint8List.sublistView(content, 4, 4 + head), limit),
       );
       final json = decodeUntrusted(text, maxBytes: limit);
       return SyncMessage(
@@ -192,35 +192,6 @@ class SyncMessage {
     if (value is int && value >= 0) return value;
     throw SyncException(SyncStop.damaged, key);
   }
-}
-
-Uint8List _unpack(Uint8List packed, int limit) {
-  final out = BytesBuilder(copy: false);
-  final sink = gzip.decoder.startChunkedConversion(_Limited(out, limit));
-  const step = 1 << 14;
-  for (var at = 0; at < packed.length; at += step) {
-    final end = at + step < packed.length ? at + step : packed.length;
-    sink.add(Uint8List.sublistView(packed, at, end));
-  }
-  sink.close();
-  return out.takeBytes();
-}
-
-class _Limited implements Sink<List<int>> {
-  _Limited(this.out, this.limit);
-  final BytesBuilder out;
-  final int limit;
-
-  @override
-  void add(List<int> data) {
-    if (out.length + data.length > limit) {
-      throw const SyncException(SyncStop.damaged, 'size');
-    }
-    out.add(data);
-  }
-
-  @override
-  void close() {}
 }
 
 /// Reads an exact number of bytes from a stream. It reads no more than it

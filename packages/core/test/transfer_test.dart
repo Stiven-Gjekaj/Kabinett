@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'package:archive/archive.dart';
 import 'package:image/image.dart' as img;
 import 'package:kabinett_core/kabinett_core.dart';
+import 'package:kabinett_core/src/reader.dart' show gunzip;
 import 'package:path/path.dart' as p;
 import 'package:sodium/sodium_sumo.dart';
 import 'package:test/test.dart';
@@ -482,6 +483,16 @@ void main() {
       await bundle.close();
       await other.close();
     });
+  });
+
+  test('packed data stops at its limit', () {
+    final packed = Uint8List.fromList(gzip.encode(Uint8List(200000)));
+    expect(gunzip(packed, 200000), hasLength(200000));
+    expect(() => gunzip(packed, 199999), throwsA(isA<InvalidFileException>()));
+    expect(
+      () => gunzip(Uint8List.fromList([1, 2, 3, 4]), 10),
+      throwsFormatException,
+    );
   });
 
   group('a backup', () {
