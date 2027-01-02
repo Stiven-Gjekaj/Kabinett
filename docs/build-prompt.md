@@ -380,7 +380,8 @@ conflict with an app that stores a collection for years, or are not clear.
   and its source.
 - Use an automatic price only where a source gives one and its terms permit it.
   Show the source and the date next to each price.
-- Never estimate or invent a price. If there is none, show "No value recorded".
+- Never estimate or invent a price. If there is none, show no price, and let the
+  user record a value.
 - Show the value over time, and the price paid against the current value, for
   each item and each collection.
 
