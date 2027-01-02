@@ -161,6 +161,7 @@ class _Thing extends StatelessWidget {
       field,
       value: value,
       collectionId: details.collection.id,
+      mayBeEmpty: !field.required && field.key != details.type.title,
     );
     if (result != null) await library.editThing(_id, {field.key: result.$1});
   }
@@ -780,6 +781,7 @@ class _Copy extends StatelessWidget {
                           value: copy.values[field.key],
                           collectionId: details.collection.id,
                           onCopy: true,
+                          mayBeEmpty: !field.required,
                         );
                         if (picked != null && context.mounted) {
                           await _set(context, {'v:${field.key}': picked.$1});

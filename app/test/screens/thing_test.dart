@@ -1,0 +1,71 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:kabinett/data/services.dart';
+import 'package:kabinett_core/kabinett_core.dart' hide Finder;
+import 'package:material_ui/material_ui.dart';
+
+import 'support.dart';
+
+void main() {
+  useRealTime();
+  final t = texts;
+
+  final lamps = typeWith(
+    'Lamps',
+    const [
+      nameField,
+      makerField,
+      FieldDef(key: 'about', label: 'About', kind: FieldKind.longText),
+    ],
+    copyFields: const [
+      FieldDef(
+        key: 'serial',
+        label: 'Serial',
+        kind: FieldKind.text,
+        required: true,
+      ),
+    ],
+  );
+
+  /// Opens an item with one copy.
+  Future<(Services, String)> open(
+    WidgetTester tester, {
+    bool wanted = false,
+  }) async {
+    await phone(tester);
+    final app = await newApp(tester);
+    final id = await app.library.addCollection(lamps, 'Alpha');
+    final thing = await app.library.addThing(
+      id,
+      {'name': 'Lamp', 'maker': 'Ada'},
+      copies: wanted ? 0 : 1,
+      wanted: wanted,
+      copyFields: wanted ? const {} : const {'v:serial': 'A7', 'notes': 'Old'},
+    );
+    await showApp(tester, app);
+    await tap(tester, find.text('Alpha'));
+    await tap(tester, find.text('Lamp'));
+    return (app, thing);
+  }
+
+  testWidgets('a necessary field of an item cannot become empty', (
+    tester,
+  ) async {
+    await open(tester);
+    final save = find.widgetWithText(FilledButton, t.save);
+    bool canSave() => tester.widget<FilledButton>(save).onPressed != null;
+    Future<void> empty(String shown, String label) async {
+      await tap(tester, find.text(shown));
+      await write(tester, field(label), '');
+    }
+
+    await empty('Ada', 'Maker');
+    expect(canSave(), isTrue);
+    await tap(tester, find.text(t.cancel));
+    await empty('Lamp', 'Name *');
+    expect(canSave(), isFalse);
+    await tap(tester, find.text(t.cancel));
+    await empty('A7', 'Serial *');
+    expect(canSave(), isFalse);
+    await tap(tester, find.text(t.cancel));
+  });
+}
