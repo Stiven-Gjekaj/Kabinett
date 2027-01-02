@@ -328,4 +328,54 @@ void main() {
     final entries = await library.watchEntries(set).first;
     expect(entries.single.owned, isTrue);
   });
+
+  /// The export of the collection, with a change in the cells of some columns.
+  Future<String> edited(Map<String, String> cells) async {
+    final file = table(await exportCsv(library, collection));
+    String line(List<String> row) =>
+        row.map((cell) => '"${cell.replaceAll('"', '""')}"').join(',');
+    return [
+      line(file.headers),
+      for (final row in file.rows)
+        line([
+          for (final (i, cell) in row.indexed) cells[file.headers[i]] ?? cell,
+        ]),
+    ].join('\n');
+  }
+
+  test('A bad value that is left out does not erase the old value', () async {
+    final id = await library.addThing(
+      collection,
+      {'name': 'A', 'power': 5},
+      wanted: true,
+      copyFields: {
+        'paid': const Money(1250, 'EUR').toJson(),
+        'acquired': '2020-01-02',
+        'v:grade': 9,
+        'notes': 'Old',
+      },
+    );
+    const loose = CsvOptions(currency: 'EUR', leaveOutBadValues: true);
+    final result = await plan(
+      await edited({
+        'Power': 'five',
+        'Price paid': 'about 12',
+        'Date acquired': 'yesterday',
+        'Grade': 'good',
+        'On the wishlist': 'perhaps',
+        'Notes': '',
+      }),
+      options: loose,
+    );
+    expect(result.problems, hasLength(5));
+    await result.apply();
+    final thing = (await library.thing(id))!;
+    expect(jsonDecode(thing.fieldValues), containsPair('power', 5));
+    expect(thing.wanted, isTrue);
+    final copy = (await library.copiesOf(id)).single;
+    expect((copy.paidMinor, copy.acquired), (1250, '2020-01-02'));
+    expect(jsonDecode(copy.fieldValues), containsPair('grade', 9));
+    // An empty cell still erases its value.
+    expect(copy.notes, '');
+  });
 }

@@ -645,14 +645,19 @@ class _PlanMaker {
       cells[column.target] = (value, column);
     }
     final bad = <CsvProblem>[];
-    void problem(String target, String reason) => bad.add(
-      CsvProblem(
-        line,
-        cells[target]?.$2.header ?? '',
-        cells[target]?.$1 ?? '',
-        reason,
-      ),
-    );
+    void problem(String target, String reason) {
+      bad.add(
+        CsvProblem(
+          line,
+          cells[target]?.$2.header ?? '',
+          cells[target]?.$1 ?? '',
+          reason,
+        ),
+      );
+      // A value that does not fit is not an empty cell. It changes nothing.
+      mapped.remove(target);
+    }
+
     String? text(CsvPart part) => cells[part.id]?.$1;
 
     Map<String, Object?> fields(List<FieldDef> defs) {
