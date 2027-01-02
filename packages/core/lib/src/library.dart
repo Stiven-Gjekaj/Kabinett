@@ -6,6 +6,7 @@ import 'checklist.dart';
 import 'database.dart';
 import 'field.dart';
 import 'ids.dart';
+import 'money.dart';
 import 'store.dart';
 import 'text.dart';
 import 'type_def.dart';

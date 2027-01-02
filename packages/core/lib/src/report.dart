@@ -13,7 +13,6 @@ import 'library.dart';
 import 'money.dart';
 import 'photos.dart';
 import 'stats.dart';
-import 'store.dart';
 import 'type_def.dart';
 
 /// One item in a report or on a web page. It holds plain text only.

@@ -2,7 +2,7 @@ import 'package:drift/drift.dart';
 
 import 'database.dart';
 import 'field.dart';
-import 'store.dart';
+import 'money.dart';
 
 /// The numbers at the top of the statistics.
 class Totals {

@@ -10,6 +10,7 @@ import 'field.dart';
 import 'ids.dart';
 import 'job.dart';
 import 'lookup_def.dart';
+import 'money.dart';
 import 'reader.dart';
 import 'record_codec.dart';
 import 'text.dart';
@@ -1477,35 +1478,6 @@ class Store {
 
 class _Undo implements Exception {
   const _Undo();
-}
-
-/// An amount in whole minor units, for example cents.
-class Money {
-  const Money(this.minor, this.currency);
-
-  final int minor;
-  final String currency;
-
-  Map<String, Object?> toJson() => {'minor': minor, 'currency': currency};
-
-  @override
-  bool operator ==(Object other) =>
-      other is Money && other.minor == minor && other.currency == currency;
-
-  @override
-  int get hashCode => Object.hash(minor, currency);
-}
-
-final _currencyPattern = RegExp(r'^[A-Z]{3}$');
-
-/// Reads an amount. The amount and its currency are one value, so a merge
-/// cannot mix the amount of one device with the currency of another.
-Money? readMoney(Object? json) {
-  if (json is! Map<String, Object?>) return null;
-  final minor = json['minor'];
-  final currency = json['currency'];
-  if (minor is! int || currency is! String) return null;
-  return _currencyPattern.hasMatch(currency) ? Money(minor, currency) : null;
 }
 
 final _hashPattern = RegExp(r'^[0-9a-f]{64}$');
