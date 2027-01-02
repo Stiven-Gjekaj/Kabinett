@@ -121,7 +121,7 @@ class _CollectionState extends State<_Collection> {
         Choice(_delete, t.deleteCollection, icon: Icons.delete_outline),
       ],
     );
-    await action?.call();
+    if (action != null && mounted) await tryTo(context, action);
   }
 
   Future<void> _rename() async {

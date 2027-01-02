@@ -13,7 +13,7 @@ void tell(
   BuildContext context,
   String text, {
   String? action,
-  VoidCallback? onAction,
+  Future<void> Function()? onAction,
 }) {
   final bar = ScaffoldMessenger.maybeOf(context);
   bar
@@ -23,7 +23,10 @@ void tell(
         content: Text(text),
         action: action == null
             ? null
-            : SnackBarAction(label: action, onPressed: onAction!),
+            : SnackBarAction(
+                label: action,
+                onPressed: () => unawaited(tryTo(context, onAction!)),
+              ),
         persist: false,
         duration: Duration(seconds: action == null ? 4 : 8),
       ),

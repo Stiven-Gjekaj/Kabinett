@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 
 import 'package:drift/drift.dart' show Variable;
@@ -34,7 +33,10 @@ Future<bool> editMany(
       Choice(work.delete, t.delete, icon: Icons.delete_outline),
     ],
   );
-  return await action?.call() ?? false;
+  if (action == null || !context.mounted) return false;
+  var done = false;
+  await tryTo(context, () async => done = await action());
+  return done;
 }
 
 class _Bulk {
@@ -102,11 +104,9 @@ class _Bulk {
         context,
         t.changedMany(n: ids.length),
         action: t.undo,
-        onAction: () => unawaited(
-          store.write([
-            for (final id in records) Edit(kind, id, {field: before[id]}),
-          ]),
-        ),
+        onAction: () => store.write([
+          for (final id in records) Edit(kind, id, {field: before[id]}),
+        ]),
       );
     }
     return true;

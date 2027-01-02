@@ -128,7 +128,7 @@ class _Thing extends StatelessWidget {
         Choice(() => _delete(context), t.delete, icon: Icons.delete_outline),
       ],
     );
-    await action?.call();
+    if (action != null && context.mounted) await tryTo(context, action);
   }
 
   Future<void> _delete(BuildContext context) async {
@@ -154,7 +154,8 @@ class _Thing extends StatelessWidget {
       collectionId: details.collection.id,
       mayBeEmpty: !field.required && field.key != details.type.title,
     );
-    if (result != null) await library.editThing(_id, {field.key: result.$1});
+    if (result == null || !context.mounted) return;
+    await tryTo(context, () => library.editThing(_id, {field.key: result.$1}));
   }
 
   Future<void> _addTag(BuildContext context) async {
@@ -172,9 +173,11 @@ class _Thing extends StatelessWidget {
           if (!have.contains(tag.id)) tag.name,
       ],
     );
-    if (name != null) {
-      await library.setTag([_id], await library.tag(name), true);
-    }
+    if (name == null || !context.mounted) return;
+    await tryTo(
+      context,
+      () async => library.setTag([_id], await library.tag(name), true),
+    );
   }
 
   @override
@@ -244,7 +247,10 @@ class _Thing extends StatelessWidget {
               InputChip(
                 label: Text(tag.name),
                 deleteButtonTooltipMessage: t.removeTag,
-                onDeleted: () => context.library.setTag([_id], tag.id, false),
+                onDeleted: () => tryTo(
+                  context,
+                  () => context.library.setTag([_id], tag.id, false),
+                ),
               ),
             if (empty.isNotEmpty)
               ActionChip(
@@ -330,7 +336,7 @@ Future<void> _putInTrash(
     page,
     text,
     action: undo,
-    onAction: () => unawaited(store.write([Edit.restore(kind, id)])),
+    onAction: () => store.write([Edit.restore(kind, id)]),
   );
 }
 
@@ -361,12 +367,10 @@ class _AddCopyState extends State<_AddCopy> {
           context,
           t.copyAdded,
           action: t.undo,
-          onAction: () => unawaited(
-            library.store.write([
-              Edit.delete(RecordKind.copy, copy),
-              Edit(RecordKind.thing, thing.id, {'wanted': thing.wanted}),
-            ]),
-          ),
+          onAction: () => library.store.write([
+            Edit.delete(RecordKind.copy, copy),
+            Edit(RecordKind.thing, thing.id, {'wanted': thing.wanted}),
+          ]),
         );
       }),
       Future<void>.delayed(kDoubleTapTimeout),
@@ -548,7 +552,7 @@ class PhotoStrip extends StatelessWidget {
         ),
       ],
     );
-    await action?.call();
+    if (action != null && context.mounted) await tryTo(context, action);
   }
 
   @override
@@ -609,7 +613,7 @@ class _Copy extends StatelessWidget {
   final int number;
 
   Future<void> _set(BuildContext context, Map<String, Object?> fields) =>
-      context.library.editCopy(copy.row.id, fields);
+      tryTo(context, () => context.library.editCopy(copy.row.id, fields));
 
   Money? get _paid => copy.row.paidMinor == null
       ? null
@@ -621,12 +625,15 @@ class _Copy extends StatelessWidget {
       context: context,
       builder: (_) => const _ValueDialog(),
     );
-    if (result == null) return;
-    await library.addValue(
-      copy.row.id,
-      result.$1,
-      date: result.$2,
-      source: result.$3,
+    if (result == null || !context.mounted) return;
+    await tryTo(
+      context,
+      () => library.addValue(
+        copy.row.id,
+        result.$1,
+        date: result.$2,
+        source: result.$3,
+      ),
     );
   }
 
@@ -651,7 +658,11 @@ class _Copy extends StatelessWidget {
     );
     if (gone == null || !context.mounted) return;
     final yes = await confirm(context, title: t.deleteValue, yes: t.delete);
-    if (yes) await store.write([Edit.delete(RecordKind.value, gone)]);
+    if (!yes || !context.mounted) return;
+    await tryTo(
+      context,
+      () => store.write([Edit.delete(RecordKind.value, gone)]),
+    );
   }
 
   Future<void> _menu(BuildContext context) async {
@@ -684,7 +695,7 @@ class _Copy extends StatelessWidget {
         ),
       ],
     );
-    await action?.call();
+    if (action != null && context.mounted) await tryTo(context, action);
   }
 
   @override
