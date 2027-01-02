@@ -1,8 +1,30 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:ui';
 
 import 'package:flutter/foundation.dart';
 import 'package:kabinett_core/kabinett_core.dart';
+
+import '../l10n/texts.dart';
+
+/// The first name of this device. A phone often gives "localhost" as [host],
+/// and then two linked devices have the same useless name.
+String deviceNameFrom(
+  String host, {
+  required bool isPhone,
+  required double shortestSide,
+}) {
+  final name = host.trim().replaceFirst(
+    RegExp(r'\.local$', caseSensitive: false),
+    '',
+  );
+  if (name.isNotEmpty && !name.toLowerCase().startsWith('localhost')) {
+    return name;
+  }
+  final t = lookupTexts(const Locale('en'));
+  if (!isPhone) return t.computer;
+  return shortestSide >= 600 ? t.tablet : t.phone;
+}
 
 /// The choices that stay on this device. They are not in a sync, a backup, or
 /// an export.
@@ -50,7 +72,7 @@ class Settings extends ChangeNotifier {
   String get currency => _get('currency') ?? _systemCurrency();
   set currency(String value) => _set('currency', value);
 
-  String get deviceName => _get('deviceName') ?? Platform.localHostname;
+  String get deviceName => _get('deviceName') ?? _systemName();
   set deviceName(String value) => _set('deviceName', value.trim());
 
   bool get syncOn => _get('syncOn') ?? false;
@@ -111,6 +133,17 @@ class Settings extends ChangeNotifier {
         if (const {'sort', 'descending', 'table'}.contains(key)) key: value,
     },
   });
+
+  static String _systemName() {
+    final view = PlatformDispatcher.instance.views.firstOrNull;
+    return deviceNameFrom(
+      Platform.localHostname,
+      isPhone: Platform.isIOS || Platform.isAndroid,
+      shortestSide: view == null
+          ? 0
+          : view.physicalSize.shortestSide / view.devicePixelRatio,
+    );
+  }
 
   static String _systemCurrency() {
     final country = Platform.localeName

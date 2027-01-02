@@ -44,6 +44,17 @@ void main() {
     expect(settings.theme, isNull);
   });
 
+  test('the first name of a device is of use to a person', () {
+    String name(String host, {bool isPhone = true, double side = 400}) =>
+        deviceNameFrom(host, isPhone: isPhone, shortestSide: side);
+    expect(name('Studio.local', isPhone: false), 'Studio');
+    expect(name('pc-7', isPhone: false), 'pc-7');
+    expect(name('localhost'), 'Phone');
+    expect(name('localhost', side: 800), 'Tablet');
+    expect(name(''), 'Phone');
+    expect(name('localhost.localdomain', isPhone: false), 'Computer');
+  });
+
   test('a damaged key of the sync counts as no key', () async {
     final secrets = MemorySecrets()..values['sync-key'] = 'not base64!';
     final box = SyncKeyBox(secrets);
