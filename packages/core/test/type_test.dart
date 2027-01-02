@@ -256,6 +256,99 @@ void main() {
     expect(type.calculate({'name': 'x'})['a'], null);
   });
 
+  /// A type with [count] calculated fields after the field `power`.
+  TypeDef chain(int count, String Function(String before) formula) {
+    final json = typeJson();
+    (json['thingFields']! as List<Object?>).addAll([
+      for (var i = 0; i < count; i++)
+        {
+          'key': 'f$i',
+          'label': 'F$i',
+          'kind': 'calculated',
+          'formula': formula(i == 0 ? 'power' : 'f${i - 1}'),
+        },
+    ]);
+    return TypeDef.fromJson(json);
+  }
+
+  test('The longest chain of formulas calculates each field one time', () {
+    final type = chain(53, (before) => '$before + $before');
+    final watch = Stopwatch()..start();
+    expect(type.calculate({'power': 1})['f52'], 1 << 53);
+    expect(watch.elapsedMilliseconds, lessThan(1000));
+  }, timeout: const Timeout(Duration(seconds: 10)));
+
+  test('A chain of long formulas has a result', () {
+    final type = chain(53, (before) => '$before${' +1' * 160}');
+    expect(type.calculate({'power': 1})['f52'], 1 + 53 * 160);
+  });
+
+  test('The order of the fields does not change a result', () {
+    const fields = [
+      FieldDef(key: 'n', label: 'N', kind: FieldKind.number),
+      // These two are a circle, and the third one only reads it.
+      FieldDef(
+        key: 'a',
+        label: 'A',
+        kind: FieldKind.calculated,
+        formula: 'b & "x"',
+      ),
+      FieldDef(
+        key: 'b',
+        label: 'B',
+        kind: FieldKind.calculated,
+        formula: 'a & "y"',
+      ),
+      FieldDef(
+        key: 'c',
+        label: 'C',
+        kind: FieldKind.calculated,
+        formula: 'a & "z"',
+      ),
+      FieldDef(
+        key: 'd',
+        label: 'D',
+        kind: FieldKind.calculated,
+        formula: 'e + 1',
+      ),
+      FieldDef(
+        key: 'e',
+        label: 'E',
+        kind: FieldKind.calculated,
+        formula: 'n * 2',
+      ),
+    ];
+    for (final order in [fields, fields.reversed.toList()]) {
+      final type = cardType().copyWith(thingFields: order);
+      expect(type.calculate({'n': 2}), {
+        'n': 2,
+        'a': null,
+        'b': null,
+        'c': 'z',
+        'd': 5,
+        'e': 4,
+      });
+    }
+  });
+
+  test('A formula of a copy reads the item and its formulas', () {
+    final type = cardType().copyWith(
+      copyFields: const [
+        FieldDef(key: 'grade', label: 'G', kind: FieldKind.number),
+        FieldDef(
+          key: 'sum',
+          label: 'S',
+          kind: FieldKind.calculated,
+          formula: 'double + grade',
+        ),
+      ],
+    );
+    expect(
+      type.calculate({'grade': 1}, thingValues: {'power': 4}, forCopy: true),
+      {'grade': 1, 'sum': 9},
+    );
+  });
+
   group('checklist', () {
     Map<String, Object?> json() => {
       'checklistVersion': 1,

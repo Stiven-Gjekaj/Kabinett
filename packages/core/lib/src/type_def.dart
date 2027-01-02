@@ -309,7 +309,7 @@ class TypeDef {
   String toFileText() =>
       '${const JsonEncoder.withIndent('  ').convert(toJson())}\n';
 
-  /// Calculates each formula field and adds the result to [values].
+  /// Calculates each formula field one time and adds the result to [values].
   ///
   /// A circle can exist after two devices change the type while they are
   /// apart. A field in a circle has no value.
@@ -318,31 +318,62 @@ class TypeDef {
     Map<String, Object?> thingValues = const {},
     bool forCopy = false,
   }) {
-    final fields = {
-      for (final field in thingFields) field.key: field,
-      if (forCopy)
-        for (final field in copyFields) field.key: field,
+    final results = <String, Object?>{};
+    Object? read(String key) => results.containsKey(key)
+        ? results[key]
+        : values[key] ?? thingValues[key];
+    for (final (key, formula) in _formulas(forCopy)) {
+      results[key] = formula?.evaluate(read);
+    }
+    return {
+      ...values,
+      for (final field in forCopy ? copyFields : thingFields)
+        if (field.isCalculated) field.key: read(field.key),
     };
-    final out = <String, Object?>{...values};
-    final open = <String>{};
-    Object? read(String key) {
-      final field = fields[key];
-      if (field?.formula == null) return values[key] ?? thingValues[key];
-      if (!open.add(key)) return null;
-      try {
-        return Expression.parse(field!.formula!).evaluate(read);
-      } on ExpressionException {
-        return null;
-      } finally {
-        open.remove(key);
-      }
-    }
-
-    for (final field in forCopy ? copyFields : thingFields) {
-      if (field.isCalculated) out[field.key] = read(field.key);
-    }
-    return out;
   }
+
+  static final _known = Expando<Map<bool, List<(String, Expression?)>>>();
+
+  /// The formulas in an order in which each one comes after the formulas that
+  /// it reads. A field in a circle comes first, and has no formula.
+  List<(String, Expression?)> _formulas(bool forCopy) =>
+      (_known[this] ??= {})[forCopy] ??= () {
+        final formulas = <String, Expression?>{};
+        for (final field in [...thingFields, if (forCopy) ...copyFields]) {
+          if (field.formula == null) continue;
+          try {
+            formulas[field.key] = Expression.parse(field.formula!);
+          } on ExpressionException {
+            formulas[field.key] = null;
+          }
+        }
+        bool isInCircle(String key) {
+          final seen = <String>{};
+          final open = [key];
+          while (open.isNotEmpty) {
+            for (final next
+                in formulas[open.removeLast()]?.fields ?? const <String>{}) {
+              if (next == key) return true;
+              if (seen.add(next)) open.add(next);
+            }
+          }
+          return false;
+        }
+
+        for (final key in formulas.keys.where(isInCircle).toList()) {
+          formulas[key] = null;
+        }
+        final out = <(String, Expression?)>[];
+        final done = <String>{};
+        void add(String key) {
+          if (!formulas.containsKey(key) || !done.add(key)) return;
+          formulas[key]?.fields.forEach(add);
+          out.add((key, formulas[key]));
+        }
+
+        formulas.keys.forEach(add);
+        return out;
+      }();
 
   /// The title of an item with these values.
   String titleOf(Map<String, Object?> values) {
