@@ -245,10 +245,14 @@ class FieldDef {
     if (suffix != null && plain.endsWith(suffix)) {
       plain = plain.substring(0, plain.length - suffix.length).trim();
     }
-    return num.tryParse(plain) ??
-        (RegExp(r'^-?\d+,\d{1,2}$').hasMatch(plain)
-            ? num.parse(plain.replaceFirst(',', '.'))
-            : null);
+    if (RegExp(r'^-?\d+,\d{1,2}$').hasMatch(plain)) {
+      plain = plain.replaceFirst(',', '.');
+    }
+    // The parser also reads "NaN", "Infinity", and "0x10".
+    final number = plain.contains('x') || plain.contains('X')
+        ? null
+        : num.tryParse(plain);
+    return number != null && number.isFinite ? number : null;
   }
 
   String? _readDate(String text) {

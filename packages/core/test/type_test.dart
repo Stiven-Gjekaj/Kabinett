@@ -349,6 +349,16 @@ void main() {
     );
   });
 
+  test('A number that is not finite does not fit, and it gives no error', () {
+    for (final kind in [FieldKind.number, FieldKind.rating]) {
+      final field = FieldDef(key: 'k', label: 'K', kind: kind);
+      for (final text in ['NaN', 'Infinity', '-Infinity', '1e999', '0x10']) {
+        expect(field.convert(text), isNull, reason: '$kind $text');
+      }
+      expect(field.convert('3'), 3);
+    }
+  });
+
   group('checklist', () {
     Map<String, Object?> json() => {
       'checklistVersion': 1,
