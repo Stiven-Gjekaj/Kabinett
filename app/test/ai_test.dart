@@ -1,11 +1,13 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
+import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as img;
 import 'package:kabinett/data/ai.dart';
 import 'package:kabinett/data/settings.dart';
+import 'package:kabinett/l10n/texts.dart';
 import 'package:kabinett/platform/secrets.dart';
 import 'package:kabinett_core/kabinett_core.dart';
 
@@ -113,6 +115,36 @@ void main() {
       expect(sent, isNot(contains('retail')));
     },
   );
+
+  test('the question names each part that goes out', () async {
+    settings.aiProvider = 'ollama';
+    settings.aiModel = 'my-model';
+    final json = jsonDecode(_type) as Map<String, Object?>;
+    final fields = json['thingFields']! as List<Object?>;
+    (fields[1]! as Map<String, Object?>)
+      ..['unit'] = 'my-unit'
+      ..['help'] = 'my-help';
+    (fields[3]! as Map<String, Object?>)['options'] = ['my-option'];
+    var sent = '';
+    await answering(
+      {
+        'message': {'content': '{}'},
+      },
+      seen: (_, _, body) => sent = jsonEncode(body),
+    ).fill(TypeDef.fromJson(json), photo);
+    final question = lookupTexts(const Locale('en')).aiSends(place: 'there');
+    for (final (part, word) in [
+      ('Lamps', 'name of the type'),
+      ('Colour', 'names of its fields'),
+      ('my-help', 'help'),
+      ('my-option', 'options'),
+      ('my-unit', 'units'),
+      ('my-model', 'name of the model'),
+    ]) {
+      expect(sent, contains(part));
+      expect(question, contains(word));
+    }
+  });
 
   test('a refusal gives no values', () {
     settings.aiProvider = 'anthropic';
