@@ -842,6 +842,10 @@ class _PlanMaker {
       problem(CsvPart.tags.id, 'The name of a tag is too long');
       tagNames.removeWhere((name) => name.length > maxValueText);
     }
+    if ((text(CsvPart.location)?.length ?? 0) > maxLongText) {
+      problem(CsvPart.location.id, 'This text is too long');
+      cells.remove(CsvPart.location.id);
+    }
     final fileThing = text(CsvPart.thing);
     final fileCopy = text(CsvPart.copy);
     if (cells.containsKey(CsvPart.quantity.id)) {

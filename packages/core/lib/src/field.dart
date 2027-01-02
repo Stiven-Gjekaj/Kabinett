@@ -203,6 +203,9 @@ class FieldDef {
             ? null
             : 'An entry is not in the list';
       case FieldKind.link:
+        if (value is String && value.length > maxLongText) {
+          return 'This text is too long';
+        }
         final uri = value is String ? Uri.tryParse(value) : null;
         return uri != null &&
                 (uri.isScheme('https') || uri.isScheme('http')) &&

@@ -61,6 +61,42 @@ void main() {
     }
   });
 
+  test('A text that is too long is a problem of its row', () async {
+    final json = typeJson();
+    (json['thingFields']! as List<Object?>).add({
+      'key': 'page',
+      'label': 'Page',
+      'kind': 'link',
+    });
+    final type = TypeDef.fromJson({...json, 'id': newId()});
+    final pages = await library.addCollection(type, 'Pages');
+    final long = 'x' * 200001;
+    final file = table(
+      'Name,Page,Location\nA,https://a.example/$long,Box\n'
+      'B,https://a.example/b,$long\nC,https://a.example/c,Box\n',
+    );
+    final result = await CsvPlan.make(
+      library,
+      pages,
+      file,
+      CsvMap.guess(type, file.headers),
+      euro,
+    );
+    expect(result.problems.map((each) => (each.column, each.reason)), [
+      ('Page', 'This text is too long'),
+      ('Location', 'This text is too long'),
+    ]);
+    await result.apply();
+    final names = await store.db
+        .queryThings(ThingQuery(collectionId: pages))
+        .get();
+    expect(names.map((each) => each.title), contains('C'));
+    expect(
+      (await store.db.select(store.db.locations).get()).single.name,
+      'Box',
+    );
+  });
+
   test('An export of a collection imports again with no change', () async {
     final shelf = await library.addLocation('Room');
     final box = await library.addLocation('Box, 1', parent: shelf);
