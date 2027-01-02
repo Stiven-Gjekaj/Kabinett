@@ -22,7 +22,14 @@ void main() {
     addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
     final app = await newApp(tester);
     final id = await app.library.addCollection(plainType, name);
-    await app.library.addThing(id, {'name': 'Lamp', 'maker': 'Ada'});
+    await app.library.addThing(
+      id,
+      {'name': 'Lamp', 'maker': 'Ada'},
+      copyFields: {
+        'condition': 'Good',
+        'location': await app.library.addLocation('Shelf'),
+      },
+    );
     await app.library.addSet(
       id,
       'Series',

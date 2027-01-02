@@ -141,7 +141,11 @@ void main() {
     }
 
     await check(find.text('Ada'), field('Maker'), 'Bo');
-    await check(find.text(t.pricePaid), field(t.amount), '12');
+    await app.library.editCopy(
+      (await app.db.select(app.db.copies).getSingle()).id,
+      {'paid': const Money(700, 'EUR').toJson()},
+    );
+    await check(find.text('7.00 EUR'), field(t.amount), '12');
     await check(find.text(t.recordValue), field(t.valueSource), 'A shop');
     final inDialog = find.descendant(
       of: find.byType(AlertDialog).first,
@@ -158,5 +162,30 @@ void main() {
     await tap(tester, find.text(t.cancel));
     expect(find.byType(AlertDialog), findsNothing);
     expect((await app.db.select(app.db.copies).getSingle()).notes, 'Old');
+  });
+
+  testWidgets('a copy shows its facts, and the empty ones wait in a menu', (
+    tester,
+  ) async {
+    final (app, thing) = await open(tester);
+    await waitFor(tester, find.text('A7'));
+    expect(find.text(t.notSet), findsNothing);
+    expect(find.text(t.condition), findsNothing);
+
+    await tap(tester, find.text(t.addDetail).last);
+    expect(find.widgetWithText(ListTile, t.notes), findsNothing);
+    await tap(tester, find.widgetWithText(ListTile, t.condition));
+    await tester.enterText(
+      find.descendant(
+        of: find.byType(AlertDialog),
+        matching: find.byType(TextField),
+      ),
+      'Good',
+    );
+    await settle(tester);
+    await tap(tester, find.text(t.save));
+    await settle(tester);
+    expect(find.text(t.condition), findsOneWidget);
+    expect((await app.library.copiesOf(thing)).single.condition, 'Good');
   });
 }

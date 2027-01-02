@@ -200,7 +200,6 @@
   "deleteCopy": "Delete the copy",
   "pricePaid": "Price paid",
   "value": "Value",
-  "noValue": "No value recorded",
   "sinceBought": "{change} since you bought it",
   "recordValue": "Record a value",
   "valueSource": "Source",

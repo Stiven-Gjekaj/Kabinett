@@ -616,6 +616,14 @@ class PhotoStrip extends StatelessWidget {
   );
 }
 
+/// One fact of a copy. An empty text means that the user did not give it.
+typedef _Fact = ({
+  String label,
+  String text,
+  int? stars,
+  Future<void> Function()? edit,
+});
+
 class _Copy extends StatelessWidget {
   const _Copy(this.details, this.copy, {required this.number});
   final ThingDetails details;
@@ -725,6 +733,121 @@ class _Copy extends StatelessWidget {
         ? Money(now.minor - paid.minor, now.currency)
         : null;
     final loan = copy.loan;
+    final facts = <_Fact>[
+      (
+        label: t.condition,
+        text: row.condition ?? '',
+        stars: null,
+        edit: () async {
+          final picked = await askCondition(context, type, row.condition);
+          if (picked != null && context.mounted) {
+            await _set(context, {'condition': picked.$1});
+          }
+        },
+      ),
+      (
+        label: t.pricePaid,
+        text: paid == null ? '' : money(paid),
+        stars: null,
+        edit: () async {
+          final picked = await askMoney(
+            context,
+            title: t.pricePaid,
+            value: paid,
+          );
+          if (picked != null && context.mounted) {
+            await _set(context, {'paid': picked.$1?.toJson()});
+          }
+        },
+      ),
+      if (now != null)
+        (
+          label: t.value,
+          text: [
+            money(now),
+            [
+              value!.date,
+              if (value.source.isNotEmpty) value.source,
+            ].join(' · '),
+            if (change != null)
+              t.sinceBought(
+                change: '${change.minor > 0 ? '+' : ''}${money(change)}',
+              ),
+          ].join('\n'),
+          stars: null,
+          edit: () => _values(context),
+        ),
+      (
+        label: t.acquired,
+        text: row.acquired ?? '',
+        stars: null,
+        edit: () async {
+          final picked = await askField(
+            context,
+            FieldDef(key: 'acquired', label: t.acquired, kind: FieldKind.date),
+            value: row.acquired,
+          );
+          if (picked != null && context.mounted) {
+            await _set(context, {'acquired': picked.$1});
+          }
+        },
+      ),
+      (
+        label: t.location,
+        text: Library.pathOf(row.locationId, details.locations).join(' / '),
+        stars: null,
+        edit: () async {
+          final picked = await askLocation(context, now: row.locationId);
+          if (picked != null && context.mounted) {
+            await _set(context, {'location': picked.$1});
+          }
+        },
+      ),
+      for (final field in type.visibleCopyFields)
+        (
+          label: field.label,
+          text: _has(values[field.key]) ? field.display(values[field.key]) : '',
+          stars: field.kind == FieldKind.rating
+              ? values[field.key] as int?
+              : null,
+          edit: field.isCalculated
+              ? null
+              : () async {
+                  final picked = await askField(
+                    context,
+                    field,
+                    value: copy.values[field.key],
+                    collectionId: details.collection.id,
+                    onCopy: true,
+                    mayBeEmpty: !field.required,
+                  );
+                  if (picked != null && context.mounted) {
+                    await _set(context, {'v:${field.key}': picked.$1});
+                  }
+                },
+        ),
+      (
+        label: t.notes,
+        text: row.notes,
+        stars: null,
+        edit: () async {
+          final text = await askText(
+            context,
+            title: t.notes,
+            initial: row.notes,
+            mayBeEmpty: true,
+            lines: 4,
+          );
+          if (text != null && context.mounted) {
+            await _set(context, {'notes': text});
+          }
+        },
+      ),
+    ];
+    final empty = [
+      for (final fact in facts)
+        if (fact.text.isEmpty && fact.edit != null) fact,
+    ];
     return Card(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 4, 8, 12),
@@ -759,132 +882,39 @@ class _Copy extends StatelessWidget {
                   ),
                 ),
               ),
-            FactRow(
-              label: t.condition,
-              text: row.condition ?? t.notSet,
-              onTap: () async {
-                final picked = await askCondition(context, type, row.condition);
-                if (picked != null && context.mounted) {
-                  await _set(context, {'condition': picked.$1});
-                }
-              },
-            ),
-            FactRow(
-              label: t.pricePaid,
-              text: paid == null ? t.notSet : money(paid),
-              onTap: () async {
-                final picked = await askMoney(
-                  context,
-                  title: t.pricePaid,
-                  value: paid,
-                );
-                if (picked != null && context.mounted) {
-                  await _set(context, {'paid': picked.$1?.toJson()});
-                }
-              },
-            ),
-            FactRow(
-              label: t.value,
-              text: now == null
-                  ? t.noValue
-                  : [
-                      money(now),
-                      [
-                        value!.date,
-                        if (value.source.isNotEmpty) value.source,
-                      ].join(' · '),
-                      if (change != null)
-                        t.sinceBought(
-                          change:
-                              '${change.minor > 0 ? '+' : ''}${money(change)}',
-                        ),
-                    ].join('\n'),
-              onTap: copy.history.isEmpty
-                  ? () => _addValue(context)
-                  : () => _values(context),
-            ),
-            Align(
-              alignment: Alignment.centerRight,
-              child: TextButton(
-                onPressed: () => _addValue(context),
-                child: Text(t.recordValue),
-              ),
-            ),
-            FactRow(
-              label: t.acquired,
-              text: row.acquired ?? t.notSet,
-              onTap: () async {
-                final picked = await askField(
-                  context,
-                  FieldDef(
-                    key: 'acquired',
-                    label: t.acquired,
-                    kind: FieldKind.date,
+            for (final fact in facts)
+              if (fact.text.isNotEmpty)
+                FactRow(
+                  label: fact.label,
+                  text: fact.text,
+                  stars: fact.stars,
+                  onTap: fact.edit,
+                ),
+            Wrap(
+              spacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                if (empty.isNotEmpty)
+                  ActionChip(
+                    avatar: const Icon(Icons.add, size: 18),
+                    label: Text(t.addDetail),
+                    onPressed: () async {
+                      final edit = await choose<Future<void> Function()>(
+                        context,
+                        title: t.addDetail,
+                        choices: [
+                          for (final fact in empty)
+                            Choice(fact.edit!, fact.label),
+                        ],
+                      );
+                      if (context.mounted) await edit?.call();
+                    },
                   ),
-                  value: row.acquired,
-                );
-                if (picked != null && context.mounted) {
-                  await _set(context, {'acquired': picked.$1});
-                }
-              },
-            ),
-            FactRow(
-              label: t.location,
-              text: row.locationId == null
-                  ? t.notSet
-                  : Library.pathOf(
-                      row.locationId,
-                      details.locations,
-                    ).join(' / '),
-              onTap: () async {
-                final picked = await askLocation(context, now: row.locationId);
-                if (picked != null && context.mounted) {
-                  await _set(context, {'location': picked.$1});
-                }
-              },
-            ),
-            for (final field in type.visibleCopyFields)
-              FactRow(
-                label: field.label,
-                text: _has(values[field.key])
-                    ? field.display(values[field.key])
-                    : field.isCalculated
-                    ? ''
-                    : t.notSet,
-                stars: field.kind == FieldKind.rating
-                    ? values[field.key] as int?
-                    : null,
-                onTap: field.isCalculated
-                    ? null
-                    : () async {
-                        final picked = await askField(
-                          context,
-                          field,
-                          value: copy.values[field.key],
-                          collectionId: details.collection.id,
-                          onCopy: true,
-                          mayBeEmpty: !field.required,
-                        );
-                        if (picked != null && context.mounted) {
-                          await _set(context, {'v:${field.key}': picked.$1});
-                        }
-                      },
-              ),
-            FactRow(
-              label: t.notes,
-              text: row.notes.isEmpty ? t.notSet : row.notes,
-              onTap: () async {
-                final text = await askText(
-                  context,
-                  title: t.notes,
-                  initial: row.notes,
-                  mayBeEmpty: true,
-                  lines: 4,
-                );
-                if (text != null && context.mounted) {
-                  await _set(context, {'notes': text});
-                }
-              },
+                TextButton(
+                  onPressed: () => _addValue(context),
+                  child: Text(t.recordValue),
+                ),
+              ],
             ),
           ],
         ),
