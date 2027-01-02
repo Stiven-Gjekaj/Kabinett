@@ -350,6 +350,8 @@ class Backups {
     for (final name in await place.list('$device/backups')) {
       final path = '$device/backups/$name';
       if (_folderName.hasMatch(name) && !keptPaths.contains(path)) {
+        // A stop in the middle must not leave a backup that looks complete.
+        await place.delete('$path/manifest.json');
         await place.delete(path);
       }
     }

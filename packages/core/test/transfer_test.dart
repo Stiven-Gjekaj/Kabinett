@@ -72,6 +72,19 @@ class FaultyPlace extends FolderPlace {
   }
 }
 
+/// A folder that stops after the first file when it deletes a backup.
+class StoppedDelete extends FolderPlace {
+  StoppedDelete(super.root);
+
+  @override
+  Future<void> delete(String name) async {
+    final data = '$name/data.json.gz';
+    if (!File('${root.path}/$data').existsSync()) return super.delete(name);
+    await super.delete(data);
+    throw const FileSystemException('The app stopped');
+  }
+}
+
 Set<String> filesIn(Directory folder) => {
   for (final each in folder.listSync(recursive: true))
     if (each is File) each.path,
@@ -667,6 +680,18 @@ void main() {
       wall.now = now;
       final info = await make();
       expect((await backups.list()).last.path, info.path);
+    });
+
+    test('with a delete that stops halfway does not show', () async {
+      for (var i = 0; i < keptBackups; i++) {
+        await make();
+      }
+      final oldest = (await backups.list()).last;
+      backups = Backups(StoppedDelete(outside));
+      await expectLater(make(), throwsA(isA<FileSystemException>()));
+      final shown = [for (final each in await backups.list()) each.path];
+      expect(shown, hasLength(keptBackups));
+      expect(shown, isNot(contains(oldest.path)));
     });
 
     test('that stops halfway leaves no files', () async {
