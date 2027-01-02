@@ -178,12 +178,27 @@ void main() {
   test('Hidden characters, empty texts, and built-in ids are refused', () {
     Uint8List other(Map<String, Object?> change) =>
         file(type({'id': otherId, ...change}));
-    expect(
-      submit({
-        'types/a.json': other({'name': 'A\u202eB'}),
-      }),
-      refused('cannot see'),
-    );
+    for (final sign in [
+      '\u202e', '\u061c', '\u00ad', '\u180e', '\u3164', '\u{e0041}', //
+    ]) {
+      expect(
+        submit({
+          'types/a.json': other({'name': 'A${sign}B'}),
+        }),
+        refused('cannot see'),
+        reason: sign.runes.first.toRadixString(16),
+      );
+    }
+    final joined = submit({
+      'types/a.json': other({'name': 'A \u{1f469}\u200d\u{1f467}'}),
+    });
+    expect(joined, accepted);
+    expect(joined.changes.join(), contains('Look at the names'));
+    final plain = submit({
+      'types/a.json': other({'name': '\u{1f600} Gelb'}),
+    });
+    expect(plain, accepted);
+    expect(plain.changes.join(), isNot(contains('Look at the names')));
     expect(
       submit({
         'types/a.json': other({'author': ''}),
