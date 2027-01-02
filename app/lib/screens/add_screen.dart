@@ -33,6 +33,7 @@ class AddScreen extends StatefulWidget {
     this.edit,
     this.like = const {},
     this.code,
+    this.title = '',
     this.onOpen,
   });
 
@@ -42,6 +43,9 @@ class AddScreen extends StatefulWidget {
   /// The values that the form starts with.
   final Map<String, Object?> like;
   final String? code;
+
+  /// The title that the form starts with.
+  final String title;
   final ValueChanged<String>? onOpen;
 
   @override
@@ -94,6 +98,7 @@ class _AddScreenState extends State<AddScreen> {
         edit: widget.edit,
         like: widget.like,
         code: widget.code,
+        title: widget.title,
         onOpen: widget.onOpen,
         onCollection: (id) => setState(() => _collection = id),
       );
@@ -108,6 +113,7 @@ class _Form extends StatefulWidget {
     required this.edit,
     required this.like,
     required this.code,
+    required this.title,
     required this.onOpen,
     required this.onCollection,
   });
@@ -116,6 +122,7 @@ class _Form extends StatefulWidget {
   final ThingDetails? edit;
   final Map<String, Object?> like;
   final String? code;
+  final String title;
   final ValueChanged<String>? onOpen;
   final ValueChanged<String> onCollection;
 
@@ -162,6 +169,11 @@ class _FormState extends State<_Form> {
   void initState() {
     super.initState();
     _values = {...?widget.edit?.values, ...widget.like};
+    if (widget.title.isNotEmpty) {
+      _values[_type.title] ??= _type
+          .thingField(_type.title)
+          ?.convert(widget.title);
+    }
     final code = widget.code;
     if (code != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _useCode(code));

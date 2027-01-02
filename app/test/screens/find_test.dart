@@ -49,4 +49,37 @@ void main() {
     await settle(tester);
     expect(find.text(t.noNotOwned), findsOneWidget);
   });
+
+  testWidgets('Add after No starts with the words of the search', (
+    tester,
+  ) async {
+    final (app, id) = await search(tester);
+    await write(tester, box, 'Blue teapot');
+    await settle(tester);
+    await tap(tester, find.text(t.addItem));
+    expect(
+      tester.widget<TextField>(field('Name *')).controller!.text,
+      'Blue teapot',
+    );
+    await back(tester);
+    expect(find.text(t.discardTitle), findsNothing);
+
+    // After Yes the words are the ones of a different item.
+    await app.library.addThing(id, {'name': 'Blue teapot'});
+    await settle(tester);
+    await tap(tester, find.text(t.addItem));
+    expect(tester.widget<TextField>(field('Name *')).controller!.text, isEmpty);
+  });
+
+  testWidgets('a code that the user typed goes to the field for the code', (
+    tester,
+  ) async {
+    await search(tester);
+    await write(tester, box, '4006381333931');
+    await settle(tester);
+    await tap(tester, find.text(t.addItem));
+    String textIn(String label) =>
+        tester.widget<TextField>(field(label)).controller!.text;
+    expect((textIn('Name *'), textIn('Barcode')), ('', '4006381333931'));
+  });
 }

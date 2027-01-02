@@ -9,6 +9,8 @@ import '../widgets/parts.dart';
 import '../widgets/scope.dart';
 import 'add_screen.dart';
 
+bool _isCode(String text) => RegExp(r'^\d{8,14}$').hasMatch(text);
+
 /// Answers "Do I have this?" by text or by scan. It works offline.
 class FindScreen extends StatefulWidget {
   const FindScreen({super.key, this.startWithScan = false});
@@ -97,7 +99,7 @@ class _FindScreenState extends State<FindScreen> {
                 // A USB scanner types the code and then presses return.
                 onSubmitted: (text) {
                   final code = text.trim();
-                  if (RegExp(r'^\d{8,14}$').hasMatch(code)) {
+                  if (_isCode(code)) {
                     setState(() => _code = code);
                   }
                 },
@@ -133,6 +135,8 @@ class _FindScreenState extends State<FindScreen> {
     final owned = things.where((thing) => thing.copies > 0).toList();
     final copies = owned.fold(0, (sum, thing) => sum + thing.copies);
     final wanted = things.any((thing) => thing.wanted);
+    final text = _text.text.trim();
+    final code = _code ?? (_isCode(text) ? text : null);
     final (icon, words) = owned.isNotEmpty
         ? (
             Icons.check_circle,
@@ -193,7 +197,12 @@ class _FindScreenState extends State<FindScreen> {
           child: OutlinedButton.icon(
             onPressed: () => goOver<void>(
               context,
-              AddScreen(code: _code, onOpen: (id) => openThing(context, id)),
+              AddScreen(
+                code: code,
+                // After a Yes, the text is the one of an item that is here.
+                title: code == null && owned.isEmpty ? text : '',
+                onOpen: (id) => openThing(context, id),
+              ),
             ),
             icon: const Icon(Icons.add),
             label: Text(t.addItem),
