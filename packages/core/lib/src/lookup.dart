@@ -15,6 +15,9 @@ const _maxResponse = 24 * 1024 * 1024;
 const _maxPages = 200;
 const _maxRedirects = 3;
 
+/// The most characters of a name, an id, a number, or a variant.
+const _maxText = 300;
+
 enum LookupProblem {
   /// There is no network, or the source does not answer.
   offline,
@@ -786,10 +789,10 @@ class LookupClient {
         image.isScheme('https') &&
         lookup.hosts.contains(image.host);
     return LookupResult(
-      id: _text(request.id, item, extra) ?? name,
-      name: name,
-      number: _text(request.number, item, extra),
-      variant: _text(request.variant, item, extra),
+      id: _short(_text(request.id, item, extra)) ?? _cut(name, _maxText),
+      name: _cut(name, _maxText),
+      number: _short(_text(request.number, item, extra)),
+      variant: _short(_text(request.variant, item, extra)),
       image: isSafe ? image : null,
       values: values,
     );
@@ -800,6 +803,9 @@ class LookupClient {
     final limit = field.kind == FieldKind.longText ? maxLongText : maxValueText;
     return _cut(raw, limit);
   }
+
+  static String? _short(String? text) =>
+      text == null ? null : _cut(text, _maxText);
 
   static String _cut(String text, int limit) =>
       text.length > limit ? text.substring(0, limit) : text;

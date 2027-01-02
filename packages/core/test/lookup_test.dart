@@ -100,6 +100,30 @@ void main() {
     expect(found.last.image, isNull);
   });
 
+  test('A result has no very long name, id, or number', () async {
+    final type = typeWith({
+      'search': {...search, 'variant': 'var'},
+    });
+    final long = 'x' * 100000;
+    final found = await LookupClient(
+      SavedTransport({
+        'https://api.example.com/cards?q=x': {
+          'data': [
+            {'id': long, 'name': long, 'no': long, 'var': long},
+            {'name': long},
+          ],
+        },
+      }),
+    ).search(type, 'x');
+    expect(found, hasLength(2));
+    for (final one in found) {
+      expect(one.name, hasLength(300));
+      expect(one.id, hasLength(300));
+    }
+    expect(found.first.number, hasLength(300));
+    expect(found.first.variant, hasLength(300));
+  });
+
   test('Each error of a source has its own kind', () async {
     final type = typeWith({'search': search});
     Future<void> check(Object? answer, LookupProblem kind) => expectLater(
