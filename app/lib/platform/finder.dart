@@ -5,8 +5,6 @@ import 'package:kabinett_core/kabinett_core.dart';
 
 /// Finds devices with the standard discovery of the platform.
 class BonsoirFinder implements Finder {
-  static const _type = '_kabinett._tcp';
-
   final _found = <String, NearDevice>{};
   final _changes = StreamController<List<NearDevice>>.broadcast();
   BonsoirBroadcast? _broadcast;
@@ -26,7 +24,7 @@ class BonsoirFinder implements Finder {
     final broadcast = _broadcast = BonsoirBroadcast(
       service: BonsoirService(
         name: name,
-        type: _type,
+        type: syncServiceType,
         port: port,
         // The default text names the library. This one names nothing.
         attributes: const {'v': '1'},
@@ -36,7 +34,7 @@ class BonsoirFinder implements Finder {
     await broadcast.initialize();
     await broadcast.start();
     final discovery = _discovery = BonsoirDiscovery(
-      type: _type,
+      type: syncServiceType,
       printLogs: false,
     );
     await discovery.initialize();
