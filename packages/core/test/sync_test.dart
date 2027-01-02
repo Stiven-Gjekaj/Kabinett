@@ -1003,6 +1003,33 @@ void main() {
     });
   });
 
+  test('a stop ends after the new name of a device was not saved', () async {
+    final a = await device('A', alone: true);
+    final b = await device('B', alone: true);
+    await b.link(a);
+    await synced(a, b);
+    await b.service.stop();
+    final db = b.store.db;
+    await db.customStatement("UPDATE peers SET name = 'Old name'");
+    await db.customStatement(
+      'CREATE TRIGGER no_room BEFORE UPDATE OF name ON peers '
+      "BEGIN SELECT RAISE(ABORT, 'The disk is full'); END",
+    );
+    final states = <PeerPhase>[];
+    final heard = b.service.changes.listen(
+      (_) => states.add(b.statusOf(a).phase),
+    );
+    addTearDown(heard.cancel);
+    await b.service.start();
+    await until(() => states.contains(PeerPhase.syncing));
+    await db.customSelect('SELECT 1').get();
+    await b.service.stop().timeout(const Duration(seconds: 5));
+    await db.customStatement('DROP TRIGGER no_room');
+    await b.service.start();
+    await synced(a, b);
+    expect((await b.service.peers()).single.name, 'A');
+  });
+
   test('a close waits for a search that still uses the database', () async {
     Completer<void>? dialed;
     final a = await device('A', alone: true);

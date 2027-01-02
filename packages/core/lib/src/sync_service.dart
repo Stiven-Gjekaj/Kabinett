@@ -766,14 +766,16 @@ class SyncService {
     _sessions[peer.device] = live;
     _status[peer.device] = const PeerStatus(PeerPhase.syncing);
     _tell();
-    final name = hello.text('name');
-    if (name != null && name.isNotEmpty && name != peer.name) {
-      final db = store.db;
-      await (db.update(db.peers)..where((p) => p.device.equals(peer.device)))
-          .write(PeersCompanion(name: Value(name)));
-    }
     Object? reason;
     try {
+      // Each end, also a failed write, must come to the code below. A stop
+      // waits for it.
+      final name = hello.text('name');
+      if (name != null && name.isNotEmpty && name != peer.name) {
+        final db = store.db;
+        await (db.update(db.peers)..where((p) => p.device.equals(peer.device)))
+            .write(PeersCompanion(name: Value(name)));
+      }
       await session.run();
     } on SyncException catch (error) {
       reason = error;
