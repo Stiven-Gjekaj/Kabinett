@@ -325,6 +325,42 @@ List<(String label, String target)> csvColumns(TypeDef type) {
   ];
 }
 
+/// Puts quotation marks around the name of a tag that has a separator.
+String _quotedTag(String name) =>
+    name.contains(RegExp('[,;"]')) ? '"${name.replaceAll('"', '""')}"' : name;
+
+/// Reads the tags of a cell, with or without quotation marks.
+List<String> _splitTags(String cell) {
+  final out = <String>[];
+  final end = RegExp(r'\s*([,;]|$)');
+  var at = 0;
+  while (at < cell.length) {
+    while (at < cell.length && cell[at].trim().isEmpty) {
+      at++;
+    }
+    String? name;
+    if (cell.startsWith('"', at)) {
+      var close = cell.indexOf('"', at + 1);
+      while (close >= 0 && cell.startsWith('"', close + 1)) {
+        close = cell.indexOf('"', close + 2);
+      }
+      // A quotation mark inside a name, such as 12", starts nothing.
+      final after = close < 0 ? null : end.matchAsPrefix(cell, close + 1);
+      if (after != null) {
+        name = cell.substring(at + 1, close).replaceAll('""', '"');
+        at = after.end + (after[1]!.isEmpty ? 1 : 0);
+      }
+    }
+    if (name == null) {
+      final next = cell.indexOf(RegExp('[,;]'), at);
+      name = cell.substring(at, next < 0 ? cell.length : next);
+      at = next < 0 ? cell.length : next + 1;
+    }
+    if (name.trim().isNotEmpty) out.add(name.trim());
+  }
+  return out;
+}
+
 /// The newest value of each copy.
 Future<Map<String, ValueRow>> _newestValues(KabinettDatabase db) async => {
   for (final row
@@ -416,7 +452,9 @@ Future<String> exportCsv(Library library, String collectionId) async {
               Library.pathOf(copy?.locationId, locations).join(' / '),
             ),
             CsvPart.notes => safe(copy?.notes ?? ''),
-            CsvPart.tags => safe((tags[thing.id] ?? const []).join('; ')),
+            CsvPart.tags => safe(
+              (tags[thing.id] ?? const []).map(_quotedTag).join('; '),
+            ),
             CsvPart.wanted => displayText(thing.wanted),
             CsvPart.value =>
               value == null ? '' : '${moneyText(value)} ${value.currency}',
@@ -762,6 +800,11 @@ class _PlanMaker {
           : null;
       if (wanted == null) problem(CsvPart.wanted.id, 'This must be yes or no');
     }
+    final tagNames = _tagNames(text(CsvPart.tags));
+    if (tagNames.any((name) => name.length > maxValueText)) {
+      problem(CsvPart.tags.id, 'The name of a tag is too long');
+      tagNames.removeWhere((name) => name.length > maxValueText);
+    }
     final fileThing = text(CsvPart.thing);
     final fileCopy = text(CsvPart.copy);
     if (cells.containsKey(CsvPart.quantity.id)) {
@@ -814,7 +857,7 @@ class _PlanMaker {
         mapped,
         values,
         wanted,
-        _tags(text(CsvPart.tags)).toSet(),
+        _tags(tagNames).toSet(),
         fileCopy,
         copyFields(),
         worth,
@@ -848,7 +891,7 @@ class _PlanMaker {
           // Only a file of Kabinett says "wanted" about an item with a copy.
           'wanted': wanted == true && (quantity == 0 || fileThing != null),
           for (final entry in values.entries) 'v:${entry.key}': entry.value,
-          for (final tag in _tags(text(CsvPart.tags))) 'tag:$tag': true,
+          for (final tag in _tags(tagNames)) 'tag:$tag': true,
         }),
         ...newCopies(id, quantity),
       ]);
@@ -1070,11 +1113,18 @@ class _PlanMaker {
     return parent;
   }
 
-  List<String> _tags(String? cell) {
+  /// Reads the names of the tags in a cell.
+  List<String> _tagNames(String? cell) {
+    if (cell == null) return const [];
+    // An old export has no quotation marks around a name with a comma.
+    if (tags.containsKey(foldText(cell))) return [cell];
+    return _splitTags(cell);
+  }
+
+  /// Finds each tag by its name, or makes it.
+  List<String> _tags(List<String> names) {
     final out = <String>[];
-    for (final part in (cell ?? '').split(RegExp('[;,]'))) {
-      final name = part.trim();
-      if (name.isEmpty || name.length > 60) continue;
+    for (final name in names) {
       final id = tags[foldText(name)] ??= () {
         // An erased id never comes back.
         var id = derivedId(['tag', foldText(name)]);

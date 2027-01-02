@@ -599,4 +599,52 @@ void main() {
     expect((problem.line, problem.column), (2, 'Number of copies'));
     expect(result.newCopies, 2);
   });
+
+  test('A tag with a comma, a quotation mark, or a long name stays', () async {
+    final id = await library.addThing(collection, {'name': 'A'});
+    final names = ['Smith, John', 'a; b', 'the "best", 1', '"q"', 'L' * 300];
+    for (final name in [...names, 'Plain']) {
+      await library.setTag([id], await library.tag(name), true);
+    }
+    final text = await exportCsv(library, collection);
+    final again = await plan(text);
+    expect(again.problems, isEmpty);
+    expect(again.isEmpty, isTrue);
+
+    // A different library gets the same tags.
+    final second = await openStore();
+    addTearDown(second.close);
+    final other = Library(second);
+    final there = await other.addCollection(cardType(), 'Cards');
+    final file = table(text);
+    await (await CsvPlan.make(
+      other,
+      there,
+      file,
+      CsvMap.guess(cardType(), file.headers),
+      euro,
+    )).apply();
+    final made = await second.db.select(second.db.tags).get();
+    expect(made.map((t) => t.name).toSet(), {...names, 'Plain'});
+  });
+
+  test('The tags of a different app keep their rule', () async {
+    final id = await library.addThing(collection, {'name': 'Old'});
+    await library.setTag([id], await library.tag('Smith, John'), true);
+    await (await plan(
+      'Name,Tags\nA,"x; y,z"\nB,"Smith, John"\nC,"12"" disc, x"\n',
+    )).apply();
+    final tags = await store.db.select(store.db.tags).get();
+    expect(tags.map((t) => t.name).toSet(), {
+      'Smith, John', 'x', 'y', 'z', '12" disc', //
+    });
+    final long = await plan('Name,Tags\nD,${'x' * 1001}\n');
+    expect(long.problems.single.column, 'Tags');
+  });
+
+  test('A very long cell of tags is a problem of its row', () async {
+    final result = await plan('Name,Tags\nA,"""${'a' * 3000000}"\nB,x\n');
+    expect(result.problems.single.line, 2);
+    expect(result.count(CsvAction.add), 1);
+  });
 }
