@@ -162,8 +162,8 @@ class CsvColumn {
   /// The key of a field, or the id of a [CsvPart].
   final String target;
 
-  /// The new text for a text. A star is each other text. Empty text means that
-  /// the cell has no value.
+  /// The new text for a text. A star is each other text, but not an empty
+  /// cell. Empty text means that the cell has no value.
   final Map<String, String> replace;
 
   /// Each number is multiplied by this. An app with ratings from 1 to 10 has
@@ -725,7 +725,7 @@ class _PlanMaker {
       final at = places[foldText(column.header)];
       if (at == null) continue;
       mapped.add(column.target);
-      final value = at < row.length ? column.read(row[at]) : '';
+      final value = column.read(at < row.length ? row[at] : '');
       if (value.isEmpty || cells.containsKey(column.target)) continue;
       cells[column.target] = (value, column);
     }

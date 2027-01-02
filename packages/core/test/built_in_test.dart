@@ -180,4 +180,44 @@ Count,Tradelist Count,Name,Edition,Edition Code,Card Number,Condition,Language,F
       ]);
     });
   }
+
+  for (final (map, header, row) in const [
+    (
+      'moxfield.json',
+      'Count,Tradelist Count,Name,Edition,Collector Number,Foil,Language,'
+          'Last Modified,Proxy',
+      '1,0,Test Bolt,tst,7,,English,2026-01-01,False',
+    ),
+    (
+      'deckbox.json',
+      'Count,Tradelist Count,Name,Edition,Edition Code,Card Number,Foil,'
+          'Language',
+      '1,0,Test Bolt,Test Set,tst,7,,English',
+    ),
+  ]) {
+    test('A normal card of $map is the normal card that is there', () async {
+      final use = maps[map]!;
+      final store = await openStore();
+      addTearDown(store.close);
+      final library = Library(store);
+      final collection = await library.addCollection(byId[use.typeId]!, 'Test');
+      await library.addThing(collection, {
+        'name': 'Test Bolt',
+        'set_name': 'Test Set',
+        'set_code': 'tst',
+        'number': '7',
+        'finish': 'Normal',
+        'language': 'English',
+      });
+      final result = await CsvPlan.make(
+        library,
+        collection,
+        CsvTable.read(utf8.encode('$header\n$row\n')),
+        use,
+        const CsvOptions(currency: 'USD'),
+      );
+      expect(result.problems, isEmpty);
+      expect(result.rows.single.action, CsvAction.skip);
+    });
+  }
 }
