@@ -88,7 +88,11 @@ class TrashScreen extends StatelessWidget {
                       each.title.isEmpty ? kindName(t, each.kind) : each.title,
                     ),
                     subtitle: Text(
-                      '${kindName(t, each.kind)} · ${timeText(each.at)}',
+                      [
+                        '${kindName(t, each.kind)} · ${timeText(each.at)}',
+                        if (each.also.isNotEmpty)
+                          t.restoresAlso(names: each.also.join(', ')),
+                      ].join('\n'),
                     ),
                     trailing: Wrap(
                       children: [

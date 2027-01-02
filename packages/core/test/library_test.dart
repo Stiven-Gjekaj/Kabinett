@@ -545,6 +545,23 @@ void main() {
     });
   });
 
+  test('the trash says what comes back with a copy', () async {
+    final id = await library.addThing(cards, {'name': 'A'});
+    final copy = (await library.copiesOf(id)).single.id;
+    Future<List<String>> trash() async => [
+      for (final row in await library.trash().get())
+        '${row.kind.name}: ${row.also.join(', ')}',
+    ];
+    await store.write([Edit.delete(RecordKind.copy, copy)]);
+    expect(await trash(), ['copy: ']);
+    wall.advance();
+    await store.write([Edit.delete(RecordKind.collection, cards)]);
+    expect(await trash(), ['collection: ', 'copy: Cards']);
+    wall.advance();
+    await store.write([Edit.restore(RecordKind.copy, copy)]);
+    expect(await trash(), isEmpty);
+  });
+
   test(
     'the trash holds the deleted item, and undo brings a value back',
     () async {

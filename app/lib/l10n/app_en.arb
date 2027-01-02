@@ -590,6 +590,7 @@
   "trashEmpty": "The trash is empty",
   "trashHelp": "What you delete waits here until you erase it.",
   "emptyTrash": "Empty the trash",
+  "restoresAlso": "Restore also brings back {names}, with all that is in it",
   "erase": "Erase",
   "eraseTitle": "{n, plural, =1{Erase this permanently?} other{Erase {n} things permanently?}}",
   "eraseHelp": "You cannot undo this. It also occurs on each linked device. Backups that exist already still hold the data.",

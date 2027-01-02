@@ -933,13 +933,27 @@ class Library {
   // -------------------------------------------------------------------------
 
   /// The records that the user deleted directly.
-  Selectable<({String id, RecordKind kind, String title, DateTime at})>
+  ///
+  /// A record can be in something that is also deleted, for example a copy in a
+  /// deleted collection. A restore of the record brings that back too, and
+  /// `also` has its names.
+  Selectable<
+    ({String id, RecordKind kind, String title, DateTime at, List<String> also})
+  >
   trash() => db
       .customSelect(
         'SELECT k.id AS id, k.kind AS kind, d.stamp AS stamp, '
         'coalesce(t.title, c.name, s.name, l.name, y.name, g.name, '
         '(SELECT o.title FROM copies p JOIN things o ON o.id = p.thing_id '
-        "WHERE p.id = k.id), '') AS title "
+        "WHERE p.id = k.id), '') AS title, "
+        '(WITH RECURSIVE above(id, owner, alive) AS ('
+        'SELECT r.id, r.owner, r.alive FROM records r WHERE r.id = k.owner '
+        'UNION SELECT r.id, r.owner, r.alive FROM records r '
+        'JOIN above a ON r.id = a.owner) '
+        "SELECT group_concat(coalesce(t.title, c.name, s.name, ''), char(31)) "
+        'FROM above a LEFT JOIN things t ON t.id = a.id '
+        'LEFT JOIN collections c ON c.id = a.id '
+        'LEFT JOIN sets s ON s.id = a.id WHERE NOT a.alive) AS also '
         'FROM records k JOIN registers d '
         "ON d.record_id = k.id AND d.field = '_deleted' "
         'LEFT JOIN things t ON t.id = k.id '
@@ -957,6 +971,13 @@ class Library {
           id: row.read<String>('id'),
           kind: RecordKind.of(row.read<String>('kind'))!,
           title: row.read<String>('title'),
+          also:
+              row
+                  .read<String?>('also')
+                  ?.split('\x1f')
+                  .where((name) => name.isNotEmpty)
+                  .toList() ??
+              const [],
           at: DateTime.fromMillisecondsSinceEpoch(
             int.parse(row.read<String>('stamp').substring(0, 12), radix: 16),
           ),
