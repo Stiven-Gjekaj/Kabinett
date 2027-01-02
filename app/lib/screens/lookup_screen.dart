@@ -77,7 +77,9 @@ class _LookupScreenState extends State<LookupScreen> {
     orElse: () => widget.type.lookups.first,
   );
   late String? _code = widget.code;
-  List<LookupResult>? _results;
+
+  /// The results, with the source that gave them.
+  (LookupDef, List<LookupResult>)? _found;
   Object? _problem;
   bool _busy = false;
   int _turn = 0;
@@ -96,11 +98,20 @@ class _LookupScreenState extends State<LookupScreen> {
     super.dispose();
   }
 
+  /// Searches in another source, if the user permits its hosts.
+  Future<void> _select(LookupDef source) async {
+    if (!await permitHosts(context, widget.type, source.hosts)) return;
+    if (!mounted) return;
+    setState(() => _source = source);
+    await _search();
+  }
+
   Future<void> _search() async {
     final text = _text.text.trim();
     final code = _code;
+    final source = _source;
     if (text.isEmpty && code == null) return;
-    if (!await permitHosts(context, widget.type, _source.hosts)) return;
+    if (!await permitHosts(context, widget.type, source.hosts)) return;
     if (!mounted) return;
     final turn = ++_turn;
     setState(() {
@@ -109,16 +120,16 @@ class _LookupScreenState extends State<LookupScreen> {
     });
     final lookup = context.app.lookup;
     try {
-      final found = code != null && _source.barcode != null
-          ? await lookup.barcode(widget.type, code, from: _source)
-          : await lookup.search(widget.type, text, from: _source);
+      final found = code != null && source.barcode != null
+          ? await lookup.barcode(widget.type, code, from: source)
+          : await lookup.search(widget.type, text, from: source);
       if (!mounted || turn != _turn) return;
-      setState(() => _results = found);
+      setState(() => _found = (source, found));
     } on Object catch (error) {
       if (!mounted || turn != _turn) return;
       setState(() {
         _problem = error;
-        _results = null;
+        _found = null;
       });
     } finally {
       if (mounted && turn == _turn) setState(() => _busy = false);
@@ -128,10 +139,10 @@ class _LookupScreenState extends State<LookupScreen> {
   void _manual() =>
       Navigator.pop(context, LookupPick(text: _text.text.trim(), code: _code));
 
-  Future<void> _open(LookupResult result) async {
+  Future<void> _open(LookupDef source, LookupResult result) async {
     final pick = await showDialog<LookupPick>(
       context: context,
-      builder: (_) => _ResultDialog(widget.type, _source, result),
+      builder: (_) => _ResultDialog(widget.type, source, result),
     );
     if (pick == null || !mounted) return;
     Navigator.pop(
@@ -148,7 +159,7 @@ class _LookupScreenState extends State<LookupScreen> {
   @override
   Widget build(BuildContext context) {
     final t = context.t;
-    final results = _results;
+    final found = _found;
     final problem = _problem;
     final needsKey =
         problem is LookupException &&
@@ -188,10 +199,7 @@ class _LookupScreenState extends State<LookupScreen> {
                   ChoiceChip(
                     label: Text(each.source),
                     selected: each == _source,
-                    onSelected: (_) {
-                      setState(() => _source = each);
-                      _search();
-                    },
+                    onSelected: (_) => _select(each),
                   ),
               if (_source.barcode != null)
                 ActionChip(
@@ -224,22 +232,22 @@ class _LookupScreenState extends State<LookupScreen> {
                 child: Text(t.addKey),
               ),
             ),
-          if (results != null && results.isEmpty)
+          if (found != null && found.$2.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 16),
               child: Text(t.lookupNotFound),
             ),
-          for (final result in results ?? const <LookupResult>[])
+          for (final result in found?.$2 ?? const <LookupResult>[])
             ListTile(
               title: Text(result.name),
               subtitle: _line(result).isEmpty ? null : Text(_line(result)),
               trailing: const Icon(Icons.chevron_right),
-              onTap: () => _open(result),
+              onTap: () => _open(found!.$1, result),
             ),
           const SizedBox(height: 16),
           OutlinedButton(onPressed: _manual, child: Text(t.typeItYourself)),
           const SizedBox(height: 16),
-          SourceCredit(_source),
+          SourceCredit(found?.$1 ?? _source),
         ],
       ),
     );

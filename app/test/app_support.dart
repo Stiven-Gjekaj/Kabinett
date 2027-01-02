@@ -48,7 +48,10 @@ Future<Services> openServices(
   );
   addTearDown(
     () => tester.runAsync(() async {
-      await app.close();
+      // The full close waits for the settings, and they belong to the clock of
+      // the test. That clock does not move here.
+      await app.sync.close();
+      await app.store.close();
       await folder.delete(recursive: true);
     }),
   );
@@ -67,7 +70,11 @@ Future<void> showScreen(WidgetTester tester, Services app, Widget home) async {
     ),
   );
   await settle(tester);
-  addTearDown(() => tester.pumpWidget(const SizedBox()));
+  addTearDown(() async {
+    await tester.pumpWidget(const SizedBox());
+    // The settings save themselves, and only the clock of the test ends that.
+    await settle(tester);
+  });
 }
 
 /// Gives the database and the files time, and then draws the screen.
