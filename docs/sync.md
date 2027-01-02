@@ -157,6 +157,11 @@ most 16 KB.
   makes a new key at once. Then the user can scan the code again.
 - A device that connects to a device that it removed does not get the links of
   the other side. It says that the user removed that device.
+- If two devices removed each other, each one forgets its links when the other
+  one says "removed", and makes a new key when it has no link left. The first
+  attempts to link can fail for this reason. Then the user tries again.
+- After "removed", the connection ends in 2 seconds or less, also when the other
+  device reads nothing.
 - The app says that the removed device keeps the data that it has.
 
 ## Merge rules
