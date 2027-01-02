@@ -52,6 +52,11 @@ class AndroidFolderPlace implements BackupPlace {
       throw BackupPlaceException(
         error.message ?? 'The app cannot open the folder',
       );
+    } on BackupPlaceException {
+      rethrow;
+    } on Exception catch (error) {
+      // A read gives a Java fault. Its other lines are for a developer.
+      throw BackupPlaceException('$error'.split('\n').first);
     }
   }
 

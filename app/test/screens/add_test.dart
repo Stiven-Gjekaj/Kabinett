@@ -1,5 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:kabinett/data/services.dart';
+import 'package:kabinett/screens/add_screen.dart';
+import 'package:kabinett/widgets/navigation.dart';
 import 'package:kabinett_core/kabinett_core.dart' hide Finder;
 import 'package:material_ui/material_ui.dart';
 
@@ -78,6 +82,39 @@ void main() {
     await tap(tester, find.text(t.changeCollection));
     expect(textIn(tester, 'Book *'), 'Lamp');
     expect(field('Watts'), findsNothing);
+  });
+
+  testWidgets('the form does not ask about a value that it does not show', (
+    tester,
+  ) async {
+    await phone(tester);
+    final app = await newApp(tester);
+    final removed = typeWith('Lamps', const [
+      nameField,
+      FieldDef(
+        key: 'shade',
+        label: 'Shade',
+        kind: FieldKind.text,
+        hidden: true,
+      ),
+    ]);
+    final first = await app.library.addCollection(removed, 'Alpha');
+    await app.library.addCollection(books, 'Beta');
+    await showApp(tester, app);
+    unawaited(
+      goOver<void>(
+        tester.element(inBar(t.add)),
+        AddScreen(
+          collectionId: first,
+          like: const {'name': 'Lamp', 'shade': 'Green', 'unknown': 'Old'},
+        ),
+      ),
+    );
+    await settle(tester);
+
+    await selectBeta(tester);
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(textIn(tester, 'Book *'), 'Lamp');
   });
 
   testWidgets('a text that is not a number also counts as a value', (
