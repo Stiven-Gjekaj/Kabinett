@@ -401,6 +401,43 @@ void main() {
       expect(await b.store.fingerprint(), before);
     });
 
+    test('a first message must be small, packed and unpacked', () async {
+      final a = await device('A', alone: true);
+      await a.service.start();
+      final random = Random(1);
+      Future<Object?> answer(Map<String, Object?> more) async {
+        final channel = await SyncChannel.connect(
+          sodium,
+          await dialSocket('127.0.0.1', a.service.listeningPort!),
+          NoiseKeys.generate(sodium),
+          accept: (_) => true,
+        );
+        await channel.send(
+          SyncMessage(MessageKind.hello, {'mode': 'sync', ...more}),
+        );
+        try {
+          return (await channel.receive())?.json['reason'];
+        } on SyncException {
+          return null;
+        } finally {
+          channel.close();
+        }
+      }
+
+      // A small message gets an answer. A large one gets none.
+      expect(await answer({'name': 'x' * 10000}), 'notLinked');
+      expect(await answer({'name': 'x' * maxFirstMessage}), isNull);
+      expect(
+        await answer({
+          'name': [
+            for (var i = 0; i < maxFirstMessage; i++) random.nextInt(1 << 30),
+          ],
+        }),
+        isNull,
+      );
+      expect(await answer(const {}), 'notLinked');
+    });
+
     test('noise, large sizes, and bombs do not harm a device', () async {
       final a = await device('A', alone: true);
       final b = await device('B', alone: true);
