@@ -256,4 +256,20 @@ Count,Tradelist Count,Name,Edition,Edition Code,Card Number,Condition,Language,F
     ];
     expect(currencies, [('USD', 'EUR'), ('USD', 'USD')]);
   });
+
+  test('A very old game of BoardGameGeek goes in', () async {
+    final (_, things, library) = await import(
+      'boardgamegeek.json',
+      '$games\nA,1,1,1,-2200,,,,\nB,2,2,1,700,,,,\nC,3,3,1,0,,,,\n'
+          'D,4,4,1,1999,,,,\n',
+    );
+    expect(
+      [
+        for (final thing in things)
+          (jsonDecode((await library.thing(thing.id))!.fieldValues)
+              as Map<String, Object?>)['year'],
+      ],
+      [null, '0700', null, '1999'],
+    );
+  });
 }

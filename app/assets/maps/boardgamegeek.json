@@ -25,10 +25,7 @@
     {
       "column": "yearpublished",
       "to": "year",
-      "replace": {
-        "0": "",
-        "0.00": ""
-      }
+      "year": true
     },
     {
       "column": "version_publishers",

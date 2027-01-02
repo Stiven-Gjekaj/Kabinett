@@ -156,6 +156,7 @@ class CsvColumn {
     this.target, {
     this.replace = const {},
     this.scale = 1,
+    this.year = false,
   });
 
   final String header;
@@ -171,8 +172,17 @@ class CsvColumn {
   /// 0.5 here.
   final double scale;
 
+  /// The column has a year as a number. A date has four digits for the year,
+  /// and it has no year before 1.
+  final bool year;
+
   String read(String cell) {
     final text = _replaced(cell);
+    if (year) {
+      final number = int.tryParse(text.trim());
+      if (number == null) return text;
+      return number < 1 ? '' : '$number'.padLeft(4, '0');
+    }
     if (scale == 1) return text;
     final number = double.tryParse(text.trim());
     return number == null ? text : '${number * scale}';
@@ -222,6 +232,7 @@ class CsvMap {
           target,
           replace: replace,
           scale: scale.toDouble(),
+          year: inner.flag('year'),
         ),
       );
       inner.finish();
