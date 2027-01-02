@@ -4,7 +4,11 @@ import 'ids.dart';
 import 'reader.dart';
 import 'store.dart';
 
-const maxFieldText = 200 * 1000;
+/// The longest text of one value.
+///
+/// Version 1.0.0 saved a note of each length, so a backup can hold more than a
+/// person types. A message between two devices must have room for this text.
+const maxFieldText = 2 * 1000 * 1000;
 const _maxParts = 5000;
 
 final _fieldName = RegExp(r'^[a-zA-Z_][a-zA-Z0-9_:-]{0,99}$');

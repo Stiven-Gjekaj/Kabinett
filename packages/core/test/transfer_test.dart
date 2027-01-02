@@ -560,10 +560,10 @@ void main() {
 
     test('opens again after a text that is too long', () async {
       await expectLater(
-        app.library.editCopy(copy, {'notes': 'x' * 200001}),
+        app.library.editCopy(copy, {'notes': 'x' * 2000001}),
         throwsA(isA<InvalidFileException>()),
       );
-      await app.library.editCopy(copy, {'notes': 'x' * 200000});
+      await app.library.editCopy(copy, {'notes': 'x' * 2000000});
       await make();
       final other = await TestApp.open(wall);
       await backups.restore(
@@ -574,6 +574,28 @@ void main() {
       );
       expect(await other.store.fingerprint(), await app.store.fingerprint());
       await other.close();
+    });
+
+    test('gives back a long note of version 1.0.0', () async {
+      // That version had no limit for a note.
+      final note = 'x' * 250000;
+      final stamp = app.store.clock.next();
+      await app.store.merge([
+        RecordPatch(copy, RecordKind.copy, {
+          'notes': (value: note, stamp: stamp),
+        }),
+      ], const []);
+      await make();
+      await app.library.editCopy(copy, {'notes': 'short'});
+      await backups.restore(
+        (await backups.list()).single,
+        app.store,
+        app.photos,
+        RestoreMode.match,
+      );
+      final row = (await app.library.copiesOf(first))
+          .singleWhere((each) => each.id == copy);
+      expect(row.notes, note);
     });
 
     test('that the user selected stays while a new one comes', () async {
