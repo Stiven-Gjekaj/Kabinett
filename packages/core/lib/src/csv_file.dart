@@ -325,6 +325,17 @@ List<(String label, String target)> csvColumns(TypeDef type) {
   ];
 }
 
+/// The places for a column of an import. A file of a different app can have
+/// parts that an export does not write.
+List<(String label, String target)> csvTargets(TypeDef type) {
+  final columns = csvColumns(type);
+  return [
+    ...columns,
+    for (final part in CsvPart.values)
+      if (!columns.any((each) => each.$2 == part.id)) (part.label, part.id),
+  ];
+}
+
 /// Puts quotation marks around the name of a tag that has a separator.
 String _quotedTag(String name) =>
     name.contains(RegExp('[,;"]')) ? '"${name.replaceAll('"', '""')}"' : name;

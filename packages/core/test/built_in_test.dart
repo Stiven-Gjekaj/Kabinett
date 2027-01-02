@@ -220,4 +220,18 @@ Count,Tradelist Count,Name,Edition,Edition Code,Card Number,Condition,Language,F
       expect(result.rows.single.action, CsvAction.skip);
     });
   }
+
+  test('The user can choose each place that a map uses', () {
+    for (final MapEntry(key: name, value: map) in maps.entries) {
+      final places = [
+        for (final (_, target) in csvTargets(byId[map.typeId]!)) target,
+      ];
+      expect(places.toSet(), hasLength(places.length));
+      expect(
+        places,
+        containsAll(map.columns.map((c) => c.target).toSet()),
+        reason: name,
+      );
+    }
+  });
 }
