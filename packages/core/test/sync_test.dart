@@ -779,6 +779,53 @@ void main() {
     );
   });
 
+  group('The switch', () {
+    test('ends on after a fast stop and start', () async {
+      final a = await TestDevice.start(
+        sodium,
+        'A',
+        pause: const Duration(milliseconds: 30),
+      );
+      open.add(a);
+      final finder = a.service.finder as TestFinder;
+      await a.service.start();
+      final stops = a.service.stop();
+      await a.service.start();
+      await stops;
+      expect(a.service.isRunning, isTrue);
+      expect(a.service.listeningPort, isNotNull);
+      expect(finder.isOn, isTrue);
+
+      final starts = a.service.start();
+      await a.service.stop();
+      await starts;
+      expect(a.service.isRunning, isFalse);
+      expect(a.service.listeningPort, isNull);
+      expect(finder.isOn, isFalse);
+    });
+
+    test('works after a start that failed', () async {
+      final a = await TestDevice.start(sodium, 'A', keys: LockedKeys());
+      open.add(a);
+      await expectLater(a.service.start(), throwsA(isA<FileSystemException>()));
+      expect(a.service.isRunning, isFalse);
+      await a.service.start();
+      expect(a.service.isRunning, isTrue);
+      expect(a.service.listeningPort, isNotNull);
+    });
+
+    test('opens a window while it starts', () async {
+      final a = await device('A');
+      final starts = a.service.start();
+      final (_, code) = await a.service.openWindow(
+        askDigits: (_) async => true,
+        hosts: ['127.0.0.1'],
+      );
+      await starts;
+      expect(code.port, a.service.listeningPort);
+    });
+  });
+
   group('An old copy of a database', () {
     late Directory folder;
     late File file;

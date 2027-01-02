@@ -22,6 +22,20 @@ class MemoryKeys implements KeyBox {
   Future<void> write(Uint8List secret) async => this.secret = secret;
 }
 
+/// Keys in a storage that is locked at the first read.
+class LockedKeys extends MemoryKeys {
+  bool _isLocked = true;
+
+  @override
+  Future<Uint8List?> read() async {
+    if (_isLocked) {
+      _isLocked = false;
+      throw const FileSystemException('The storage is locked');
+    }
+    return super.read();
+  }
+}
+
 /// A local discovery that works inside one test.
 class TestNet {
   final _here = <String, NearDevice>{};
@@ -29,8 +43,12 @@ class TestNet {
 }
 
 class TestFinder implements Finder {
-  TestFinder(this.net);
+  TestFinder(this.net, {this.pause = Duration.zero});
   final TestNet net;
+
+  /// The time that a start and a stop need, as on a real device.
+  final Duration pause;
+  bool get isOn => net._here.containsKey(_name);
   String? _name;
 
   /// The text that this device shows to the network.
@@ -44,6 +62,7 @@ class TestFinder implements Finder {
 
   @override
   Future<void> start(String name, int port) async {
+    await Future<void>.delayed(pause);
     _name = name;
     net._here[name] = NearDevice(name, const ['127.0.0.1'], port);
     net._change.add(null);
@@ -51,6 +70,7 @@ class TestFinder implements Finder {
 
   @override
   Future<void> stop() async {
+    await Future<void>.delayed(pause);
     net._here.remove(_name);
     net._change.add(null);
   }
@@ -70,6 +90,7 @@ class TestDevice {
     SyncTimes times = quick,
     Store? store,
     MemoryKeys? keys,
+    Duration pause = Duration.zero,
   }) async {
     store ??= await openStore(wall);
     final folder = await Directory.systemTemp.createTemp('kabinett_sync');
@@ -84,7 +105,7 @@ class TestDevice {
         photos: photos,
         sodium: sodium,
         keyBox: keys,
-        finder: TestFinder(net ?? TestNet()),
+        finder: TestFinder(net ?? TestNet(), pause: pause),
         deviceName: () => name,
         port: 0,
         times: times,

@@ -153,10 +153,28 @@ class SyncService {
     key: keyText((await _ownKeys()).public),
   );
 
+  Future<void> _lastSwitch = Future.value();
+
+  /// Starts and stops in the order of the calls. Each one waits for the one
+  /// before it.
+  Future<void> _switch(Future<void> Function() step) {
+    final next = _lastSwitch.then((_) => step());
+    _lastSwitch = next.then((_) {}, onError: (_) {});
+    return next;
+  }
+
   /// Starts to listen and to look for the linked devices.
-  Future<void> start() async {
+  Future<void> start() => _switch(() async {
     if (_running) return;
-    _running = true;
+    try {
+      await _start();
+    } on Object {
+      await _stop();
+      rethrow;
+    }
+  });
+
+  Future<void> _start() async {
     await _ownKeys();
     ServerSocket server;
     try {
@@ -169,10 +187,7 @@ class SyncService {
         server = await ServerSocket.bind(InternetAddress.anyIPv4, 0);
       }
     }
-    if (!_running) {
-      await server.close();
-      return;
-    }
+    _running = true;
     _server = server;
     _serving = server.listen(
       (socket) => unawaited(answer(SocketLink(socket))),
@@ -194,8 +209,11 @@ class SyncService {
   }
 
   /// Stops all connections, for example when the app goes to the background.
-  Future<void> stop() async {
-    if (!_running) return;
+  Future<void> stop() => _switch(() async {
+    if (_running) await _stop();
+  });
+
+  Future<void> _stop() async {
     _running = false;
     _tick?.cancel();
     _window?.close();
@@ -248,6 +266,9 @@ class SyncService {
     List<String>? hosts,
   }) async {
     await start();
+    final port = _server?.port;
+    // The app can go to the background at this moment.
+    if (port == null) throw const SyncException(SyncStop.lost);
     _window?.close();
     final window = _window = LinkWindow(
       askDigits: askDigits,
@@ -262,7 +283,7 @@ class SyncService {
         key: (await _ownKeys()).public,
         secret: window.secret,
         hosts: hosts ?? await localHosts(),
-        port: _server!.port,
+        port: port,
       ),
     );
   }
