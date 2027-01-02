@@ -334,7 +334,9 @@ class SyncService {
       if (error.stop == SyncStop.removed) {
         // A code shows that this is the device that the person selected.
         // Without a code, only the link to that device goes away.
-        isKnown ? await _forgetAll() : await _forget(channel.remoteKey);
+        isKnown
+            ? await _forgetAll()
+            : await _forget(channel.remoteKey, isLinking: true);
       }
       rethrow;
     } finally {
@@ -459,13 +461,16 @@ class SyncService {
   ///
   /// The other links stay. Each of those devices says it too if it is true.
   /// Without a link, a new key makes a new link possible.
-  Future<void> _forget(Uint8List key) async {
+  Future<void> _forget(Uint8List key, {bool isLinking = false}) async {
     final peer = await _peerWith(key);
+    final db = store.db;
+    final count = await (db.delete(
+      db.peers,
+    )..where((p) => p.publicKey.equals(keyText(key)))).go();
+    // Two connections can say it at the same time. The second one must not
+    // change the new key again.
+    if (count == 0 && !isLinking) return;
     if (peer != null) {
-      final db = store.db;
-      await (db.delete(
-        db.peers,
-      )..where((p) => p.device.equals(peer.device))).go();
       _sessions[peer.device]?.session.stop();
       _status.remove(peer.device);
     }
@@ -507,9 +512,7 @@ class SyncService {
       hello = await channel.expect(MessageKind.hello);
     } on SyncException catch (error) {
       link.close();
-      if (shaken != null &&
-          error.stop == SyncStop.removed &&
-          await _peerWith(shaken.remoteKey) != null) {
+      if (shaken != null && error.stop == SyncStop.removed) {
         await _forget(shaken.remoteKey);
       }
       return;

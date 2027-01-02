@@ -522,7 +522,8 @@ void main() {
     final c = await device('C', alone: true);
     await b.link(a);
     await synced(a, b);
-    await c.link(b);
+    // C has no address of B, so it hears nothing by itself.
+    await b.link(c);
     await synced(b, c);
     await c.service.stop();
     await until(() => b.statusOf(c).phase == PeerPhase.away);
@@ -548,7 +549,8 @@ void main() {
     final b = await device('B', alone: true);
     final c = await device('C', alone: true);
     await b.link(a);
-    await c.link(b);
+    // C has no address of B, so it hears nothing by itself.
+    await b.link(c);
     await c.service.stop();
     await until(() => b.statusOf(c).phase == PeerPhase.away);
     await b.service.remove(c.store.deviceId);
