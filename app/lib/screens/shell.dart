@@ -30,13 +30,24 @@ class Shell extends StatefulWidget {
 class _ShellState extends State<Shell> {
   final _pages = GlobalKey<NavigatorState>();
   final _body = GlobalKey();
-  String _place = 'home';
+  late final _places = PlaceObserver(_moved);
+
+  String get _place => _places.place;
+
+  /// The navigator can move during a build, so the marks change after it.
+  void _moved() {
+    WidgetsBinding.instance
+      ..addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      })
+      ..ensureVisualUpdate();
+  }
 
   void _show(String place, Widget screen) {
-    setState(() => _place = place);
     unawaited(
       _pages.currentState!.pushAndRemoveUntil<void>(
         PageRouteBuilder(
+          settings: RouteSettings(name: place),
           pageBuilder: (_, _, _) => screen,
           transitionDuration: Duration.zero,
         ),
@@ -47,14 +58,8 @@ class _ShellState extends State<Shell> {
 
   void _home() => _show('home', const HomeScreen());
   void _find() => _show('find', const FindScreen());
-  void _add() => goOver<void>(
-    context,
-    AddScreen(
-      collectionId: _place.startsWith('collection:')
-          ? _place.substring('collection:'.length)
-          : null,
-    ),
-  );
+  void _add() =>
+      goOver<void>(context, AddScreen(collectionId: _places.collection));
 
   Map<ShortcutActivator, VoidCallback> get _shortcuts {
     final mac = Theme.of(context).platform == TargetPlatform.macOS;
@@ -82,8 +87,11 @@ class _ShellState extends State<Shell> {
       onPopWithResult: (_) => _pages.currentState!.maybePop(),
       child: Navigator(
         key: _pages,
-        onGenerateRoute: (_) =>
-            MaterialPageRoute<void>(builder: (_) => const HomeScreen()),
+        observers: [_places],
+        onGenerateRoute: (_) => MaterialPageRoute<void>(
+          builder: (_) => const HomeScreen(),
+          settings: const RouteSettings(name: 'home'),
+        ),
       ),
     );
     return CallbackShortcuts(
@@ -110,7 +118,7 @@ class _ShellState extends State<Shell> {
                   selectedIndex: switch (_place) {
                     'home' => 0,
                     'find' => 1,
-                    _ when _place.startsWith('collection:') => 0,
+                    _ when _places.collection != null => 0,
                     _ => 3,
                   },
                   onDestinationSelected: (i) => switch (i) {
@@ -196,7 +204,7 @@ class _ShellState extends State<Shell> {
                     icon: typeIcon(card.type.icon),
                     label: card.row.name,
                     trailing: '${card.things}',
-                    selected: _place == 'collection:${card.row.id}',
+                    selected: _places.collection == card.row.id,
                     onTap: () => _openCollection(card.row.id),
                   ),
               ],
@@ -239,7 +247,7 @@ class _ShellState extends State<Shell> {
   }
 
   void _openCollection(String id) =>
-      _show('collection:$id', CollectionScreen(key: ValueKey(id), id: id));
+      _show(placeOf(id), CollectionScreen(key: ValueKey(id), id: id));
 }
 
 class _SideEntry extends StatelessWidget {

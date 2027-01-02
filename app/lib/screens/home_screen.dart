@@ -10,7 +10,6 @@ import '../widgets/navigation.dart';
 import '../widgets/parts.dart';
 import '../widgets/scope.dart';
 import 'backup_screen.dart';
-import 'collection_screen.dart';
 import 'find_screen.dart';
 import 'gallery_screen.dart';
 import 'import_screen.dart';
@@ -29,9 +28,6 @@ class HomeScreen extends StatelessWidget {
   );
 }
 
-void _open(BuildContext context, String id) =>
-    go<void>(context, CollectionScreen(id: id));
-
 class _Home extends StatelessWidget {
   const _Home(this.cards);
   final List<CollectionCard> cards;
@@ -48,7 +44,7 @@ class _Home extends StatelessWidget {
             icon: const Icon(Icons.create_new_folder_outlined),
             onPressed: () => goOver<void>(
               context,
-              NewCollectionScreen(onMade: (id) => _open(context, id)),
+              NewCollectionScreen(onMade: (id) => goToCollection(context, id)),
             ),
           ),
           const SizedBox(width: 8),
@@ -64,7 +60,8 @@ class _Home extends StatelessWidget {
                   button: true,
                   child: InkWell(
                     borderRadius: BorderRadius.circular(8),
-                    onTap: () => go<void>(context, const FindScreen()),
+                    onTap: () =>
+                        go<void>(context, const FindScreen(), place: 'find'),
                     child: InputDecorator(
                       decoration: InputDecoration(
                         prefixIcon: const Icon(Icons.search),
@@ -74,6 +71,7 @@ class _Home extends StatelessWidget {
                           onPressed: () => go<void>(
                             context,
                             const FindScreen(startWithScan: true),
+                            place: 'find',
                           ),
                         ),
                       ),
@@ -117,7 +115,7 @@ class _Cover extends StatelessWidget {
       button: true,
       child: InkWell(
         borderRadius: BorderRadius.circular(4),
-        onTap: () => _open(context, card.row.id),
+        onTap: () => goToCollection(context, card.row.id),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -254,7 +252,7 @@ class _Welcome extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.t;
-    void open(String id) => _open(context, id);
+    void open(String id) => goToCollection(context, id);
     Widget entry(
       IconData icon,
       String title,

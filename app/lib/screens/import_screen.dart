@@ -14,7 +14,6 @@ import '../widgets/fields.dart';
 import '../widgets/navigation.dart';
 import '../widgets/parts.dart';
 import '../widgets/scope.dart';
-import 'collection_screen.dart';
 import 'new_collection_screen.dart';
 import 'type_editor_screen.dart';
 
@@ -108,7 +107,7 @@ Future<void> _openType(BuildContext context, TypeDef type) async {
       onAction: () async {
         final id = await makeCollection(context, type);
         if (id != null && context.mounted) {
-          await go<void>(context, CollectionScreen(id: id));
+          await goToCollection(context, id);
         }
       },
     );
