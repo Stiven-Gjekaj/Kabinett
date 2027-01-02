@@ -441,4 +441,20 @@ void main() {
     expect(field.convert('Smarch 2013'), isNull);
     expect(field.convert('February 30, 2013'), isNull);
   });
+
+  test('An option with a comma stays one option', () {
+    const field = FieldDef(
+      key: 'state',
+      label: 'State',
+      kind: FieldKind.multiChoice,
+      options: ['Open', 'Open, displayed', 'Boxed', 'A; b, c'],
+    );
+    expect(field.convert('Open, displayed; Boxed'), [
+      'Open, displayed',
+      'Boxed',
+    ]);
+    expect(field.convert('Boxed, open'), ['Boxed', 'Open']);
+    expect(field.convert('a; b, c;Open'), ['A; b, c', 'Open']);
+    expect(field.convert('Open, sold'), isNull);
+  });
 }

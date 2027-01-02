@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'expression.dart';
 import 'reader.dart';
 import 'text.dart';
@@ -296,17 +298,40 @@ class FieldDef {
   }
 
   List<String>? _optionList(Object value, String text) {
-    final parts = value is List<Object?>
-        ? value.map(displayText)
-        : text.split(RegExp('[,;]'));
-    final out = <String>[];
-    for (final part in parts) {
-      if (part.trim().isEmpty) continue;
-      final option = _option(part);
-      if (option == null) return null;
-      if (!out.contains(option)) out.add(option);
+    final out = <String>{};
+    if (value is List<Object?>) {
+      for (final part in value.map(displayText)) {
+        if (part.trim().isEmpty) continue;
+        final option = _option(part);
+        if (option == null) return null;
+        out.add(option);
+      }
+      return out.toList();
     }
-    return out;
+    final separator = RegExp('[,;]');
+    // An option can hold a separator, so the longest option wins.
+    final most = options.fold(
+      0,
+      (most, each) => math.max(most, separator.allMatches(each).length),
+    );
+    final ends = [
+      for (final match in separator.allMatches(text)) match.start,
+      text.length,
+    ];
+    var start = 0;
+    for (var i = 0; i < ends.length; i++) {
+      if (text.substring(start, ends[i]).trim().isNotEmpty) {
+        String? option;
+        var last = math.min(i + most, ends.length - 1);
+        while ((option = _option(text.substring(start, ends[last]))) == null) {
+          if (last-- == i) return null;
+        }
+        out.add(option!);
+        i = last;
+      }
+      start = ends[i] + 1;
+    }
+    return out.toList();
   }
 
   /// Shows a stored value with its unit.
