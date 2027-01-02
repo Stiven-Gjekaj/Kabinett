@@ -547,6 +547,24 @@ void main() {
       expect(photos.single.path, endsWith('$hash.jpg'));
     });
 
+    test('opens again after a text that is too long', () async {
+      await expectLater(
+        app.library.editCopy(copy, {'notes': 'x' * 200001}),
+        throwsA(isA<InvalidFileException>()),
+      );
+      await app.library.editCopy(copy, {'notes': 'x' * 200000});
+      await make();
+      final other = await TestApp.open(wall);
+      await backups.restore(
+        (await backups.list()).single,
+        other.store,
+        other.photos,
+        RestoreMode.bringBack,
+      );
+      expect(await other.store.fingerprint(), await app.store.fingerprint());
+      await other.close();
+    });
+
     test('that the user selected stays while a new one comes', () async {
       for (var i = 0; i < keptBackups; i++) {
         await make(BackupReason.manual);

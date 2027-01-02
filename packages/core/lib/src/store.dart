@@ -11,6 +11,7 @@ import 'ids.dart';
 import 'job.dart';
 import 'lookup_def.dart';
 import 'reader.dart';
+import 'record_codec.dart';
 import 'text.dart';
 import 'type_def.dart';
 
@@ -234,6 +235,8 @@ class Store {
           throw StateError('A record cannot change its kind');
         }
         for (final field in edit.fields.entries) {
+          // A value that no backup can give back must not come in.
+          checkValue(field.value, '');
           patch.fields[field.key] = (value: field.value, stamp: stamp);
         }
         if (edit.fields[deletedField] != true) touch.add(edit.id);

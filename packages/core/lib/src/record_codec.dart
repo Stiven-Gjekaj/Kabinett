@@ -45,7 +45,7 @@ RecordPatch patchFromJson(Object? json, String path) {
     if (!_fieldName.hasMatch(key) || value is! List || value.length != 2) {
       throw InvalidFileException('A field is not correct', path: path);
     }
-    _checkValue(value[0], path);
+    checkValue(value[0], path);
     if (key == 'owner' && value[0] != null) readId(value[0], path);
     fields[key] = (value: value[0], stamp: readStamp(value[1], path));
   }
@@ -75,7 +75,8 @@ PurgeMark purgeFromJson(Object? json, String path) {
   return PurgeMark(readId(json[0], path), readStamp(json[1], path));
 }
 
-void _checkValue(Object? value, String path) {
+/// Refuses a value that a file or a linked device cannot hold.
+void checkValue(Object? value, String path) {
   var parts = 0;
   var text = 0;
   void visit(Object? value) {
