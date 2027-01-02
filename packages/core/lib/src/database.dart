@@ -1,4 +1,10 @@
+import 'dart:io';
+
 import 'package:drift/drift.dart';
+// The app runs the database in an isolate, and its faults come in this type.
+// ignore: experimental_member_use
+import 'package:drift/remote.dart' show DriftRemoteException;
+import 'package:sqlite3/common.dart';
 
 import 'text.dart';
 
@@ -365,6 +371,32 @@ class NewerDatabaseException implements Exception {
 
   @override
   String toString() => 'The data needs a newer version of the app';
+}
+
+/// A fault of the database that the user can correct.
+enum DatabaseFault {
+  full,
+  noWrite,
+  damaged;
+
+  /// Gives null for a different fault.
+  static DatabaseFault? of(Object error) => switch (error) {
+    DriftRemoteException(:final remoteCause) => of(remoteCause),
+    CouldNotRollBackException(:final cause) => of(cause),
+    SqliteException(:final resultCode) => switch (resultCode) {
+      SqlError.SQLITE_FULL => full,
+      SqlError.SQLITE_PERM ||
+      SqlError.SQLITE_READONLY ||
+      SqlError.SQLITE_CANTOPEN => noWrite,
+      SqlError.SQLITE_CORRUPT || SqlError.SQLITE_NOTADB => damaged,
+      _ => null,
+    },
+    // A photo and a backup need space too. Windows has its own number.
+    FileSystemException(osError: OSError(:final errorCode))
+        when errorCode == (Platform.isWindows ? 112 : 28) =>
+      full,
+    _ => null,
+  };
 }
 
 @DriftDatabase(

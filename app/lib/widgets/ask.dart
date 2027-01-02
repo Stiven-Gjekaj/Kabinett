@@ -425,7 +425,22 @@ Future<void> showProblem(BuildContext context, Object error) =>
     );
 
 /// Tells the user what went wrong, in words.
-String problemText(Texts t, Object error) => switch (error) {
+String problemText(Texts t, Object error) =>
+    databaseProblem(t, error) ?? _otherProblem(t, error);
+
+/// Gives null if the error is not a known fault of the database. The technical
+/// text is under the sentence, for a report.
+String? databaseProblem(Texts t, Object error) {
+  final text = switch (DatabaseFault.of(error)) {
+    DatabaseFault.full => t.diskFull,
+    DatabaseFault.noWrite => t.dataNoWrite,
+    DatabaseFault.damaged => t.dataDamaged,
+    null => null,
+  };
+  return text == null ? null : '$text\n\n$error';
+}
+
+String _otherProblem(Texts t, Object error) => switch (error) {
   LookupException(problem: LookupProblem.offline) => t.lookupOffline,
   LookupException(problem: LookupProblem.notFound) => t.lookupNotFound,
   LookupException(problem: LookupProblem.busy) => t.lookupBusy,

@@ -11,6 +11,7 @@ import 'l10n/texts.dart';
 import 'screens/import_screen.dart';
 import 'screens/shell.dart';
 import 'theme.dart';
+import 'widgets/ask.dart';
 import 'widgets/scope.dart';
 
 Future<void> main() async {
@@ -132,7 +133,10 @@ class StartProblem extends StatelessWidget {
                   Text(isNewer ? t.startNewer : t.startFailed),
                   if (!isNewer) ...[
                     const SizedBox(height: 16),
-                    SelectableText('$error', style: context.quiet),
+                    SelectableText(
+                      databaseProblem(t, error) ?? '$error',
+                      style: context.quiet,
+                    ),
                   ],
                   const SizedBox(height: 16),
                   Text(t.startFolder),
