@@ -287,6 +287,28 @@ void main() {
     // This test starts the command three times, and Windows is slow at that.
   }, timeout: const Timeout(Duration(minutes: 5)));
 
+  test('An entry of a new kind does not hide the other entries', () {
+    final entry = {
+      'kind': 'type',
+      'id': cardTypeId,
+      'version': 1,
+      'name': 'Cards',
+      'path': 'types/cards.json',
+      'sha256': '0' * 64,
+      'bytes': 10,
+    };
+    GalleryIndex read(Object? second) => GalleryIndex.parse(
+      jsonEncode({
+        'galleryVersion': 1,
+        'entries': [entry, second],
+      }),
+    );
+    final index = read({'kind': 'pack', 'id': 'x', 'parts': 3});
+    expect(index.entries.map((e) => e.name), ['Cards']);
+    expect(() => read({...entry, 'kind': 4}), throwsA(anything));
+    expect(() => read({...entry, 'id': 'x'}), throwsA(anything));
+  });
+
   test('The links to GitHub hold the file, or say that it is too long', () {
     const links = GalleryLinks('owner/repo');
     final path = GalleryLinks.pathFor(GalleryKind.type, 'Pokémon & Friends!');

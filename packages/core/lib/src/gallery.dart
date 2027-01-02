@@ -153,9 +153,17 @@ class GalleryIndex {
     }
     return GalleryIndex([
       for (final (i, raw) in reader.list('entries', max: 20000).indexed)
-        GalleryEntry.fromJson(raw, 'entries[$i]'),
+        if (!_isNewKind(raw)) GalleryEntry.fromJson(raw, 'entries[$i]'),
     ]);
   }
+
+  /// A later version of the gallery can have a kind that this app does not
+  /// know. The app then shows the other entries.
+  static bool _isNewKind(Object? raw) => switch (raw) {
+    {'kind': final String kind} when kind.isNotEmpty =>
+      GalleryKind.values.every((known) => known.id != kind),
+    _ => false,
+  };
 
   final List<GalleryEntry> entries;
 
