@@ -14,7 +14,10 @@ import 'backup_screen.dart' show timeText;
 
 /// The linked devices, and the ways to link one more.
 class DevicesScreen extends StatefulWidget {
-  const DevicesScreen({super.key});
+  const DevicesScreen({super.key, this.localHosts = SyncService.localHosts});
+
+  /// Gives the addresses of this device. A test gives its own.
+  final Future<List<String>> Function() localHosts;
 
   @override
   State<DevicesScreen> createState() => _DevicesScreenState();
@@ -80,11 +83,16 @@ class _DevicesScreenState extends State<DevicesScreen> {
   }
 
   Future<void> _showCode() async {
+    // A code with no address is of no use to the other device.
+    final hosts = await widget.localHosts();
+    if (!mounted) return;
+    if (hosts.isEmpty) return tell(context, context.t.noLocalNetwork);
     if (!await _prepare() || !mounted) return;
     await tryTo(context, () async {
       final (window, code) = await _app.sync.openWindow(
         askDigits: _askDigits,
         onLinked: (other) => _linked(other.name),
+        hosts: hosts,
       );
       if (!mounted) return window.close();
       await goOver<void>(context, _CodeScreen(window, code));

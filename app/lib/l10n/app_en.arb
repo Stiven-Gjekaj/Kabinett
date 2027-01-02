@@ -612,6 +612,7 @@
   "linkDevice": "Link a device",
   "linkDeviceHelp": "Show a code on one device, and scan it with the other one.",
   "showCode": "Show a code",
+  "noLocalNetwork": "This device is not on a local network. Connect it to your Wi-Fi and try again.",
   "noCameraLink": "Link without a camera",
   "photosLeft": "{n, plural, =1{1 photo left} other{{n} photos left}}",
   "syncing": "Syncing",
