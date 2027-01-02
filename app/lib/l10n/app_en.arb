@@ -460,6 +460,7 @@
   "money": "Money",
   "noMoney": "No copy has a price or a value yet.",
   "valueNow": "Value now",
+  "valueNowOf": "Value now, {n} of {total} copies",
   "paidTotal": "You paid",
   "valuedCount": "{n} of {total} copies have a value. The app does not convert currencies.",
   "valueOverTime": "Value over time in {currency}",
