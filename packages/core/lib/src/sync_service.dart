@@ -119,6 +119,10 @@ class SyncService {
       if (device.name != nearName) device,
   ];
 
+  /// Another device said that a person removed this one, and there is no new
+  /// link since then. The list of devices does not show it.
+  bool wasRemoved = false;
+
   PeerStatus statusOf(String device) =>
       _status[device] ?? const PeerStatus(PeerPhase.away);
 
@@ -427,6 +431,7 @@ class SyncService {
       ]);
     });
     _status.remove(other.device);
+    wasRemoved = false;
     _tell();
   }
 
@@ -493,6 +498,7 @@ class SyncService {
     // Two connections can say it at the same time. The second one must not
     // change the new key again.
     if (count == 0 && !isLinking) return;
+    if (count > 0) wasRemoved = true;
     if (peer != null) {
       _sessions[peer.device]?.session.stop();
       _status.remove(peer.device);

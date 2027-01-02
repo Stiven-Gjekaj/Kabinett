@@ -569,7 +569,9 @@ void main() {
     expect(c.keys.secret, isNot(oldKey));
     expect(await b.service.peers(), hasLength(1));
 
+    expect(c.service.wasRemoved, isTrue);
     await c.link(a);
+    expect(c.service.wasRemoved, isFalse);
     await synced(a, c);
     expect(await c.store.db.select(c.store.db.things).get(), hasLength(1));
   });
@@ -581,6 +583,8 @@ void main() {
     await synced(a, b);
     await a.service.remove(b.store.deviceId);
     await until(() async => (await b.service.peers()).isEmpty);
+    await until(() => b.service.wasRemoved);
+    expect(a.service.wasRemoved, isFalse);
     final collection = await addCollection(a.store);
     expect(collection, isNotEmpty);
     expect(await b.store.db.select(b.store.db.collections).get(), isEmpty);
