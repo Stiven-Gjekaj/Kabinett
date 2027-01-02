@@ -18,6 +18,7 @@ import 'sealed_file.dart';
 import 'store.dart';
 import 'text.dart';
 import 'transfer.dart';
+import 'type_def.dart';
 
 /// The full export: one zip with all data, all types, and all photos.
 ///
@@ -108,7 +109,9 @@ void Function(Report) _writeJob(
         ))
           'types/${fileName(row['name'] as String)}-'
               '${(row['id'] as String).substring(0, 8)}.json': _pretty(
-            jsonDecode(row['definition'] as String),
+            TypeDef.forFile(
+              jsonDecode(row['definition'] as String) as Map<String, Object?>,
+            ),
           ),
       };
     } finally {
