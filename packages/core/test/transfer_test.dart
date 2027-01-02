@@ -670,6 +670,32 @@ void main() {
       await expectLater(backups.list(), throwsA(isA<BackupPlaceException>()));
     });
 
+    for (final mode in RestoreMode.values) {
+      test('keeps the tag of a saved view (${mode.name})', () async {
+        final tag = await app.library.tag('Sorted');
+        final view = newId();
+        final query = ThingQuery(collectionId: cards, tagId: tag);
+        await app.store.write([
+          Edit(RecordKind.view, view, {
+            'owner': cards,
+            'name': 'Sorted ones',
+            'definition': query.toJson(),
+          }),
+        ]);
+        final info = await make();
+        wall.advance();
+        await app.store.purge([tag]);
+        wall.advance();
+        await backups.restore(info, app.store, app.photos, mode);
+        final row = await app.store.db
+            .select(app.store.db.savedViews)
+            .getSingle();
+        final now = ThingQuery.fromJson(jsonDecode(row.definition)).tagId;
+        expect(now, isNot(tag));
+        expect(now, await app.library.tag('Sorted'));
+      });
+    }
+
     group('with a linked device', () {
       late TestApp other;
       late BackupInfo info;

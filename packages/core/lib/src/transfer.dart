@@ -152,6 +152,11 @@ Future<RestoreResult> restoreData(
       'parent' ||
       'location' ||
       'type' when value is String => newName(value),
+      // A saved view holds the id of its tag.
+      'definition' when value is Map<String, Object?> => {
+        ...value,
+        if (value['tag'] case final String tag) 'tag': newName(tag),
+      },
       _ => value,
     };
     String translateField(String field) =>
@@ -178,6 +183,10 @@ Future<RestoreResult> restoreData(
             final held = current[id]?[key];
             if (isLost && (held == null || held == link)) {
               fields[key] = renamed[link];
+            }
+            if (record.kind == RecordKind.view && key == 'definition') {
+              final now = translate(key, held);
+              if (!_same(held, now)) fields[key] = now;
             }
             if (key.startsWith('tag:') &&
                 value.value == true &&
