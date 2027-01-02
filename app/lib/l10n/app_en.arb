@@ -205,7 +205,7 @@
   "recordValue": "Record a value",
   "valueSource": "Source",
   "valueSourceHelp": "For example the name of a shop, a price guide, or an auction",
-  "acquired": "Date bought",
+  "acquired": "Date acquired",
   "notes": "Notes",
   "noHistory": "There are no changes",
   "otherDeviceWon": "Another device wrote a newer value. This one was: {value}",
