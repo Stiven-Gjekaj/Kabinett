@@ -84,7 +84,7 @@ the tags, and the notes.
 | `label` | The name on the screen, up to 60 characters. |
 | `kind` | One of the kinds below. |
 | `required` | `true` if the field must have a value. |
-| `hidden` | `true` if the app must not show the field. It keeps the values. |
+| `hidden` | `true` if the app must not show the field. It keeps the values. The app leaves a hidden field that nothing uses out of a file. |
 | `help` | A short text below the field. |
 
 Do not use a key two times, also not in the two lists.
