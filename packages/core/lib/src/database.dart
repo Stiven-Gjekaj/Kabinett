@@ -1,5 +1,7 @@
 import 'package:drift/drift.dart';
 
+import 'text.dart';
+
 part 'database.g.dart';
 
 /// The kind of a record. The names go into files and into the sync, so do not
@@ -375,7 +377,7 @@ class NewerDatabaseException implements Exception {
 class KabinettDatabase extends _$KabinettDatabase {
   KabinettDatabase(super.executor);
 
-  static const currentSchema = 1;
+  static const currentSchema = 2;
 
   @override
   int get schemaVersion => currentSchema;
@@ -388,6 +390,7 @@ class KabinettDatabase extends _$KabinettDatabase {
     },
     onUpgrade: (m, from, to) async {
       if (from > to) throw NewerDatabaseException(from);
+      if (from < 2) await _rebuildSearch();
     },
     beforeOpen: (details) async {
       final before = details.versionBefore;
@@ -398,6 +401,38 @@ class KabinettDatabase extends _$KabinettDatabase {
       await customStatement('PRAGMA secure_delete = ON');
     },
   );
+
+  /// Writes the text of each item into the index again, in its new form.
+  ///
+  /// If the app stops in the middle, the old index stays, and the next start
+  /// does this again.
+  Future<void> _rebuildSearch() async {
+    // The old index must not stay in the free pages of the file.
+    await customStatement('PRAGMA secure_delete = ON');
+    await transaction(() async {
+      await customStatement('ALTER TABLE thing_search RENAME TO old_search');
+      await createSearch();
+      var last = 0;
+      while (true) {
+        final rows = await customSelect(
+          'SELECT rowid AS at, id, body FROM old_search WHERE rowid > ? '
+          'ORDER BY rowid LIMIT 1000',
+          variables: [Variable(last)],
+        ).get();
+        if (rows.isEmpty) break;
+        last = rows.last.read('at');
+        await batch((batch) {
+          for (final row in rows) {
+            batch.customStatement(
+              'INSERT INTO thing_search(id, body) VALUES (?, ?)',
+              [row.read<String>('id'), indexText(row.read('body'))],
+            );
+          }
+        });
+      }
+      await customStatement('DROP TABLE old_search');
+    });
+  }
 
   Future<void> createSearch() async {
     await customStatement(

@@ -524,6 +524,32 @@ void main() {
       expect(ThingQuery.fromJson('text').isPlain, isTrue);
     });
 
+    test('finds a part of a name without spaces', () async {
+      for (final (name, typed) in const [
+        ('青眼白龍', '白龍'),
+        ('青眼白龍', '青 龍'),
+        ('青眼白龍 LOB-001', 'lob 白'),
+        ('ブルーアイズ・ホワイト・ドラゴン', 'アイズ'),
+        ('리자몽', '자몽'),
+        ('𠮷野家', '野家'),
+        ('𠮷野家', '𠮷'),
+        ('हिन्दी किताब', 'हिन्दी'),
+        ('Straße', 'STRASSE'),
+        ('Straße', 'straß'),
+        ('Ænima', 'aenima'),
+        ('Øresund', 'oresund'),
+        ('Łódź', 'lodz'),
+        ('Flabébé', 'Flabe\u0301be'),
+      ]) {
+        final id = await library.addThing(cards, {'name': name});
+        expect(await find(ThingQuery(text: typed)), [name], reason: typed);
+        await store.purge([id]);
+      }
+      // The signs must be next to each other.
+      await library.addThing(cards, {'name': '青眼白龍'});
+      expect(await find(const ThingQuery(text: '青龍')), isEmpty);
+    });
+
     test('finds a tag and a location', () async {
       final tag = await library.tag('Favourite');
       expect(await library.tag(' favourite '), tag);

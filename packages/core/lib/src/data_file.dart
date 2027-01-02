@@ -13,6 +13,12 @@ import 'record_codec.dart';
 import 'store.dart';
 
 const dataFormatVersion = 1;
+
+/// The version of the records in a data file.
+///
+/// It is not the version of the database. An older app can read the file, as
+/// long as the records stay the same.
+const dataSchema = 1;
 const maxDataBytes = 400 * 1024 * 1024;
 
 /// One row of the history in a file.
@@ -92,7 +98,7 @@ Set<String> writeDataFile(
     var done = 0;
     buffer.write(
       '{"formatVersion":$dataFormatVersion,'
-      '"schema":${KabinettDatabase.currentSchema},'
+      '"schema":$dataSchema,'
       '"made":${jsonEncode(made.toUtc().toIso8601String())},'
       '"device":${jsonEncode(device)},\n"records":[',
     );
@@ -172,7 +178,7 @@ DataFile parseDataFile(List<int> bytes, {Report? report}) {
   final json = decodeUntrusted(text, maxBytes: maxDataBytes, maxDepth: 24);
   final reader = ObjectReader(json, 'data');
   if (reader.integer('formatVersion', min: 1) > dataFormatVersion ||
-      reader.integer('schema', min: 1) > KabinettDatabase.currentSchema) {
+      reader.integer('schema', min: 1) > dataSchema) {
     throw const InvalidFileException(
       'A newer version of the app made this file. Update the app',
     );

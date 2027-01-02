@@ -1156,11 +1156,13 @@ class Store {
             'INSERT INTO thing_search(id, body) VALUES (?, ?)',
             [
               id,
-              [
-                for (final entry in values.entries)
-                  if (!hidden.contains(entry.key) && entry.value is! bool)
-                    displayText(entry.value),
-              ].join('\n'),
+              indexText(
+                [
+                  for (final entry in values.entries)
+                    if (!hidden.contains(entry.key) && entry.value is! bool)
+                      displayText(entry.value),
+                ].join('\n'),
+              ),
             ],
           );
         }

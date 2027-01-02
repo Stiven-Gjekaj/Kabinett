@@ -4,6 +4,7 @@ import 'package:drift/drift.dart';
 
 import 'database.dart';
 import 'field.dart';
+import 'text.dart';
 
 enum QuickFilter { all, owned, wanted, duplicate, lent, missingPhoto }
 
@@ -160,13 +161,15 @@ class ThingSummary {
   final String? cover;
 }
 
+final _noWord = RegExp(r'[^\p{L}\p{M}\p{N}]+', unicode: true);
+final _letter = RegExp(r'[\p{L}\p{N}]', unicode: true);
+
 /// Makes a search text for SQLite from what the user typed.
 String? searchText(String typed) {
-  final words = typed
-      .split(RegExp(r'[^\p{L}\p{N}]+', unicode: true))
-      .where((word) => word.isNotEmpty);
+  final words = typed.split(_noWord).where(_letter.hasMatch);
   if (words.isEmpty) return null;
-  return words.map((word) => '"$word"*').join(' ');
+  // The signs of a Chinese word must be next to each other, as in the name.
+  return words.map((word) => '"${indexText(word).trim()}"*').join(' ');
 }
 
 const _copyCount =

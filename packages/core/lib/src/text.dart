@@ -39,3 +39,15 @@ String foldText(String text) {
   }
   return out.toString().replaceAll(_spaces, ' ').trim();
 }
+
+final _wordAlone = RegExp(
+  r'[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}ー]',
+  unicode: true,
+);
+
+/// The form of a text in the index of the search.
+///
+/// Chinese and Japanese have no spaces between the words. So each sign is a
+/// word of its own, and a search finds a part of a name.
+String indexText(String text) =>
+    foldText(text).replaceAllMapped(_wordAlone, (sign) => ' ${sign[0]} ');
