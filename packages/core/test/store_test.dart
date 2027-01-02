@@ -383,6 +383,25 @@ void main() {
       expect(await a.purge([one]), {alone});
     });
 
+    test('the history of an item forgets each erased tag', () async {
+      final item = await addThing(a, await addCollection(a), {'name': 'One'});
+      final tags = [newId(), newId(), newId()];
+      await a.write([
+        for (final tag in tags) Edit(RecordKind.tag, tag, {'name': tag}),
+        Edit(RecordKind.thing, item, {
+          for (final tag in tags) 'tag:$tag': true,
+        }),
+      ]);
+      await a.purge(tags.take(2));
+      expect(
+        [
+          for (final row in await a.db.select(a.db.changes).get())
+            if (row.field.startsWith('tag:')) row.field,
+        ],
+        ['tag:${tags.last}'],
+      );
+    });
+
     test('no erased text stays in the files of the database', () async {
       final folder = await Directory.systemTemp.createTemp('kabinett');
       addTearDown(() => folder.delete(recursive: true));

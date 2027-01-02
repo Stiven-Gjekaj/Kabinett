@@ -861,11 +861,11 @@ class Store {
 
   /// Removes erased tag links, so that no name of a register keeps them.
   Future<void> _eraseReferences(Set<String> ids) async {
-    for (final id in ids) {
-      await db.customStatement('DELETE FROM changes WHERE field = ?', [
-        'tag:$id',
-      ]);
-    }
+    await db.customStatement(
+      'DELETE FROM changes WHERE field IN '
+      "(SELECT 'tag:' || value FROM json_each(?))",
+      [jsonEncode(ids.toList())],
+    );
   }
 
   // -------------------------------------------------------------------------
