@@ -590,6 +590,42 @@ void main() {
     expect(await b.store.db.select(b.store.db.collections).get(), isEmpty);
   });
 
+  test('a removal ends also when the other device reads nothing', () async {
+    final a = await device('A');
+    final b = await device('B');
+    final collection = await addCollection(a.store);
+    final thing = await addThing(a.store, collection, {'name': 'X'});
+    final hash = await a.photos.add(picture(7, side: 1400));
+    await a.library.addPhoto(thing, RecordKind.thing, hash);
+    await b.link(a);
+    await b.service.stop();
+    await until(() => a.statusOf(b).phase == PeerPhase.away);
+    final channel = await SyncChannel.connect(
+      sodium,
+      await dialSocket('127.0.0.1', a.service.listeningPort!),
+      NoiseKeys.fromSecret(sodium, b.keys.secret!),
+      accept: (_) => true,
+    );
+    addTearDown(channel.close);
+    await channel.send(syncHello(b.store, 'B'));
+    await channel.expect(MessageKind.hello);
+    // The answers need more room than the network has.
+    for (var i = 0; i < 14; i++) {
+      await channel.send(
+        SyncMessage(MessageKind.want, {
+          'hash': hash,
+          'small': false,
+          'from': 0,
+        }),
+      );
+    }
+    await Future<void>.delayed(const Duration(milliseconds: 500));
+    await a.service
+        .remove(b.store.deviceId)
+        .timeout(const Duration(seconds: 6));
+    expect(await a.service.peers(), isEmpty);
+  });
+
   test('a link to a removed device keeps the other links', () async {
     final a = await device('A', alone: true);
     final b = await device('B', alone: true);
