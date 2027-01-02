@@ -270,9 +270,7 @@ class SyncSession {
 
   Future<void> _readCursor() async {
     final db = store.db;
-    final row = await (db.select(
-      db.peers,
-    )..where((p) => p.device.equals(peer))).getSingleOrNull();
+    final row = await db.peer(peer);
     if (row == null) throw const SyncException(SyncStop.notLinked);
     final database = hello.text('database');
     // The other device has a new database, or an old copy of the same one.
@@ -291,7 +289,8 @@ class SyncSession {
     }
     await db.transaction(() async {
       if (_isOldCopy) await _notes.setNeedsWhole(true);
-      await (db.update(db.peers)..where((p) => p.device.equals(peer))).write(
+      await db.updatePeer(
+        peer,
         PeersCompanion(database: Value(database), received: Value(_received)),
       );
     });
@@ -455,8 +454,8 @@ class SyncSession {
       if (message.json['again'] == true) {
         if (_startedAgain) throw const SyncException(SyncStop.damaged, 'again');
         _startedAgain = true;
-        final db = store.db;
-        await (db.update(db.peers)..where((p) => p.device.equals(peer))).write(
+        await store.db.updatePeer(
+          peer,
           const PeersCompanion(received: Value(0)),
         );
         _received = 0;
@@ -473,14 +472,13 @@ class SyncSession {
       if (records is! List<Object?> || purges is! List<Object?>) {
         throw const SyncException(SyncStop.damaged, 'batch');
       }
-      final db = store.db;
-      Future<void> save() =>
-          (db.update(db.peers)..where((p) => p.device.equals(peer))).write(
-            PeersCompanion(
-              received: Value(last),
-              lastSync: Value(store.clock.wallMillis),
-            ),
-          );
+      Future<void> save() => store.db.updatePeer(
+        peer,
+        PeersCompanion(
+          received: Value(last),
+          lastSync: Value(store.clock.wallMillis),
+        ),
+      );
       if (records.isEmpty && purges.isEmpty) {
         await save();
       } else {
@@ -495,8 +493,8 @@ class SyncSession {
       _received = last;
     }
     _pulled = true;
-    final db = store.db;
-    await (db.update(db.peers)..where((p) => p.device.equals(peer))).write(
+    await store.db.updatePeer(
+      peer,
       PeersCompanion(lastSync: Value(store.clock.wallMillis)),
     );
   }

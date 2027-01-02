@@ -488,3 +488,12 @@ extension PaidMoney on CopyRow {
 extension ValueMoney on ValueRow {
   Money get money => Money(minor, currency);
 }
+
+/// The row of one linked device.
+extension PeerRows on KabinettDatabase {
+  Future<PeerRow?> peer(String device) =>
+      (select(peers)..where((p) => p.device.equals(device))).getSingleOrNull();
+
+  Future<void> updatePeer(String device, PeersCompanion values) =>
+      (update(peers)..where((p) => p.device.equals(device))).write(values);
+}

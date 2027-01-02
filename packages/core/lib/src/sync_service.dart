@@ -487,10 +487,7 @@ class SyncService {
 
   /// Removes a linked device. The other devices hear this at their next sync.
   Future<void> remove(String device) async {
-    final db = store.db;
-    final row = await (db.select(
-      db.peers,
-    )..where((p) => p.device.equals(device))).getSingleOrNull();
+    final row = await store.db.peer(device);
     if (row == null) return;
     await store.write([
       Edit(RecordKind.device, deviceRecordId(row.publicKey), {
@@ -689,9 +686,10 @@ class SyncService {
       await channel.send(syncHello(store, deviceName(), peer));
       final hello = await channel.expect(MessageKind.hello);
       checkHello(hello, store);
-      final db = store.db;
-      await (db.update(db.peers)..where((p) => p.device.equals(peer!.device)))
-          .write(PeersCompanion(address: Value(_join(hosts, port))));
+      await store.db.updatePeer(
+        peer!.device,
+        PeersCompanion(address: Value(_join(hosts, port))),
+      );
       tries.reset();
       // The connection lives on. The search for the others does not wait.
       _spawn(
@@ -776,9 +774,10 @@ class SyncService {
       // waits for it.
       final name = hello.text('name');
       if (name != null && name.isNotEmpty && name != peer.name) {
-        final db = store.db;
-        await (db.update(db.peers)..where((p) => p.device.equals(peer.device)))
-            .write(PeersCompanion(name: Value(name)));
+        await store.db.updatePeer(
+          peer.device,
+          PeersCompanion(name: Value(name)),
+        );
       }
       await session.run();
     } on SyncException catch (error) {
