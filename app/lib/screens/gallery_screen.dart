@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:kabinett_core/kabinett_core.dart';
@@ -201,6 +202,38 @@ class _EntryScreen extends StatelessWidget {
     if (text != null && context.mounted) await openShared(context, text);
   }
 
+  /// The set of this device that makes the checklist [id].
+  static Future<Checklist?> _checklist(Library library, String id) async {
+    for (final set in await library.db.select(library.db.sets).get()) {
+      if (!set.alive || Library.checklistIdOf(set.id) != id) continue;
+      return library.checklistOf(set.id);
+    }
+    return null;
+  }
+
+  /// Leads to the new version of this file, if this device has it.
+  Future<void> _update(BuildContext context) async {
+    final library = context.library;
+    if (entry.kind == GalleryKind.type) {
+      final type = await library.type(entry.id);
+      if (!context.mounted) return;
+      if (type != null) return publishType(context, type);
+    } else {
+      final list = await _checklist(library, entry.id);
+      if (!context.mounted) return;
+      if (list != null) return publishChecklist(context, list);
+    }
+    final yes = await confirm(
+      context,
+      title: context.t.updateMine,
+      text: context.t.updateNotHere,
+      yes: context.t.openGitHub,
+    );
+    if (yes && context.mounted) {
+      await openLink(context, GalleryClient.links.update(entry.path));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = context.t;
@@ -246,8 +279,7 @@ class _EntryScreen extends StatelessWidget {
                 label: Text(t.report),
               ),
               TextButton.icon(
-                onPressed: () =>
-                    openLink(context, GalleryClient.links.update(entry.path)),
+                onPressed: () => tryTo(context, () => _update(context)),
                 icon: const Icon(Icons.edit_outlined),
                 label: Text(t.updateMine),
               ),
@@ -265,7 +297,14 @@ Future<void> publishType(BuildContext context, TypeDef type) => goOver<void>(
     kind: GalleryKind.type,
     id: type.id,
     name: type.name,
-    make: (author) => type.copyWith(author: author).toFileText(),
+    notes: type.notes,
+    make: (author, notes, after) => type
+        .copyWith(
+          author: author,
+          notes: notes,
+          version: max(type.version, after + 1),
+        )
+        .toFileText(),
   ),
 );
 
@@ -276,12 +315,13 @@ Future<void> publishChecklist(BuildContext context, Checklist list) =>
         kind: GalleryKind.checklist,
         id: list.id,
         name: list.name,
-        make: (author) => Checklist(
+        notes: list.notes,
+        make: (author, notes, after) => Checklist(
           id: list.id,
-          version: list.version,
+          version: max(list.version, after + 1),
           name: list.name,
           author: author,
-          notes: list.notes,
+          notes: notes,
           typeId: list.typeId,
           source: list.source,
           entries: list.entries,
@@ -295,12 +335,16 @@ class _PublishScreen extends StatefulWidget {
     required this.kind,
     required this.id,
     required this.name,
+    required this.notes,
     required this.make,
   });
   final GalleryKind kind;
   final String id;
   final String name;
-  final String Function(String author) make;
+  final String notes;
+
+  /// Makes the text of the file. Its version is more than `after`.
+  final String Function(String author, String notes, int after) make;
 
   @override
   State<_PublishScreen> createState() => _PublishScreenState();
@@ -311,29 +355,64 @@ class _PublishScreenState extends State<_PublishScreen> {
     text: context.app.settings.authorName ?? '',
   );
 
+  final _notes = TextEditingController();
+
+  /// The file that is in the gallery now, as far as this device knows.
+  GalleryEntry? _before;
+  bool _ready = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _find();
+  }
+
+  Future<void> _find() async {
+    final index = await context.app.gallery.saved();
+    if (!mounted) return;
+    setState(() {
+      _before = index?.entries
+          .where((each) => each.kind == widget.kind && each.id == widget.id)
+          .firstOrNull;
+      _ready = true;
+    });
+  }
+
   @override
   void dispose() {
     _author.dispose();
+    _notes.dispose();
     super.dispose();
   }
 
-  String get _text => widget.make(_author.text.trim());
+  /// A new version must tell what it changes.
+  bool get _canSend =>
+      _ready && (_before == null || _notes.text.trim().isNotEmpty);
+
+  String get _text => widget.make(
+    _author.text.trim(),
+    _before == null ? widget.notes : _notes.text.trim(),
+    _before?.version ?? 0,
+  );
   String get _path =>
+      _before?.path ??
       GalleryLinks.pathFor(widget.kind, widget.name, id: widget.id);
 
   Future<void> _send() async {
     final t = context.t;
     final text = _text;
     context.app.settings.authorName = _author.text.trim();
-    final page = GalleryClient.links.submit(_path, text);
+    final page = _before == null
+        ? GalleryClient.links.submit(_path, text)
+        : (uri: GalleryClient.links.update(_path), fits: false);
     if (!page.fits) {
-      // The address of the page cannot hold a long file.
+      // The address of the page cannot hold a long file or a new version.
       await Clipboard.setData(ClipboardData(text: text));
       if (!mounted) return;
       final go = await confirm(
         context,
         title: t.copiedTitle,
-        text: t.copiedHelp,
+        text: _before == null ? t.copiedHelp : t.copiedUpdateHelp,
         yes: t.openGitHub,
       );
       if (!go || !mounted) return;
@@ -376,6 +455,21 @@ class _PublishScreenState extends State<_PublishScreen> {
             ),
             onChanged: (_) => setState(() {}),
           ),
+          if (_before != null) ...[
+            const SizedBox(height: 16),
+            TextField(
+              controller: _notes,
+              maxLength: 2000,
+              maxLines: null,
+              decoration: InputDecoration(
+                labelText: t.whatChanged,
+                helperText: t.newVersionHelp(n: _before!.version),
+                helperMaxLines: 3,
+                counterText: '',
+              ),
+              onChanged: (_) => setState(() {}),
+            ),
+          ],
           Heading(t.howToSend),
           step(1, t.sendStep1),
           step(2, t.sendStep2),
@@ -386,16 +480,21 @@ class _PublishScreenState extends State<_PublishScreen> {
             spacing: 8,
             runSpacing: 8,
             children: [
-              FilledButton(onPressed: _send, child: Text(t.openGitHub)),
+              FilledButton(
+                onPressed: _canSend ? _send : null,
+                child: Text(t.openGitHub),
+              ),
               OutlinedButton(
-                onPressed: () => tryTo(
-                  context,
-                  () => handOverText(
-                    text,
-                    name: _path.split('/').last,
-                    work: context.app.work,
-                  ),
-                ),
+                onPressed: !_canSend
+                    ? null
+                    : () => tryTo(
+                        context,
+                        () => handOverText(
+                          text,
+                          name: _path.split('/').last,
+                          work: context.app.work,
+                        ),
+                      ),
                 child: Text(t.saveFile),
               ),
             ],
