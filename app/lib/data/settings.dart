@@ -98,6 +98,10 @@ class Settings extends ChangeNotifier {
   String get aiAddress => _get('aiAddress') ?? 'http://localhost:11434';
   set aiAddress(String value) => _set('aiAddress', value.trim());
 
+  /// The collection that got the last new item on this device.
+  String? get lastCollection => _get('lastCollection');
+  set lastCollection(String? value) => _set('lastCollection', value);
+
   /// The last layout of a collection on this device.
   ThingQuery viewOf(String collection) => ThingQuery.fromJson(
     _get<Map<String, Object?>>('views')?[collection],

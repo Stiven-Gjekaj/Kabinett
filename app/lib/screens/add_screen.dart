@@ -54,7 +54,7 @@ class _AddScreenState extends State<AddScreen> {
   @override
   void initState() {
     super.initState();
-    _collection = widget.collectionId;
+    _collection = widget.collectionId ?? context.app.settings.lastCollection;
   }
 
   @override
@@ -382,6 +382,7 @@ class _FormState extends State<_Form> {
             copyFields: _copyFields,
           );
         }
+        app.settings.lastCollection = _collection;
         if (!mounted) return;
         await savePhotos(context, id, RecordKind.thing, _photos);
       }

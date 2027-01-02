@@ -92,4 +92,25 @@ void main() {
     await settle(tester);
     expect(collectionOfForm(tester), alpha);
   });
+
+  testWidgets('without an open collection, the form starts with the last one', (
+    tester,
+  ) async {
+    phone(tester);
+    final (app, _, beta) = await two(tester);
+    await showApp(tester, app);
+    await tap(tester, cover('Beta'));
+    await tap(tester, inBar(t.add));
+    await write(tester, field('Name *'), 'Lamp');
+    await tap(tester, find.text(t.save));
+    await settle(tester);
+
+    await tap(tester, inBar(t.home));
+    await tap(tester, inBar(t.add));
+    await write(tester, field('Name *'), 'Pen');
+    await tap(tester, find.text(t.save));
+    await settle(tester);
+    final things = await app.db.select(app.db.things).get();
+    expect([for (final thing in things) thing.collectionId], [beta, beta]);
+  });
 }
