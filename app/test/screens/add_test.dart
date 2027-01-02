@@ -88,4 +88,60 @@ void main() {
     await selectBeta(tester);
     expect(find.text(t.changeCollection), findsOneWidget);
   });
+
+  testWidgets('Back asks after a change of each part of the copy', (
+    tester,
+  ) async {
+    phone(tester);
+    final app = await newApp(tester);
+    await app.library.addCollection(
+      typeWith(
+        'Lamps',
+        const [nameField],
+        copyFields: const [
+          FieldDef(key: 'serial', label: 'Serial', kind: FieldKind.text),
+        ],
+        conditions: const ['Good', 'Bad'],
+      ),
+      'Alpha',
+    );
+    await app.library.addLocation('Shelf');
+    await showApp(tester, app);
+
+    Future<void> pick(String row, String choice) async {
+      await tap(tester, find.text(row));
+      await tap(tester, find.widgetWithText(ListTile, choice));
+    }
+
+    Future<void> type(String label, String text) async {
+      await tester.ensureVisible(field(label));
+      await write(tester, field(label), text);
+    }
+
+    final changes = <String, Future<void> Function()>{
+      'wanted': () => tap(tester, find.text(t.iWantIt)),
+      'copies': () => tap(tester, find.byTooltip(t.oneMore)),
+      'condition': () => pick(t.condition, 'Good'),
+      'location': () => pick(t.location, 'Shelf'),
+      'price': () => type(t.pricePaid, '12'),
+      'wrong price': () => type(t.pricePaid, 'twelve'),
+      'date': () => type(t.acquired, '2020'),
+      'copy field': () => type('Serial', '7'),
+      'notes': () => type(t.notes, 'From a market'),
+    };
+    for (final MapEntry(key: name, value: change) in changes.entries) {
+      await tap(tester, inBar(t.add));
+      await change();
+      await back(tester);
+      expect(find.text(t.discardTitle), findsOneWidget, reason: name);
+      await tap(tester, find.text(t.discard));
+      await settle(tester);
+      expect(find.text(t.discardTitle), findsNothing, reason: name);
+    }
+
+    // A form without a change closes at once.
+    await tap(tester, inBar(t.add));
+    await back(tester);
+    expect(find.text(t.discardTitle), findsNothing);
+  });
 }

@@ -322,6 +322,12 @@ class _FormState extends State<_Form> {
     super.dispose();
   }
 
+  /// Changes the form. Back asks first after this.
+  void _edit(VoidCallback change) => setState(() {
+    _changed = true;
+    change();
+  });
+
   void _put(String key, Object? value, {bool guess = false}) {
     _values[key] = value;
     _problems.remove(key);
@@ -393,17 +399,14 @@ class _FormState extends State<_Form> {
       return;
     }
     final picture = pick.picture;
-    if (picture != null) setState(() => _photos.add(picture));
+    if (picture != null) _edit(() => _photos.add(picture));
     await _fill(result.values);
   }
 
   Future<void> _addPhotos() async {
     final photos = await askPhotos(context);
     if (photos.isEmpty || !mounted) return;
-    setState(() {
-      _photos.addAll(photos);
-      _changed = true;
-    });
+    _edit(() => _photos.addAll(photos));
   }
 
   /// Reads the text of a photo on this device and searches with it.
@@ -650,8 +653,7 @@ class _FormState extends State<_Form> {
                             collectionId: _collection,
                             onSubmitted: () =>
                                 FocusScope.of(context).nextFocus(),
-                            onChanged: (value, problem) => setState(() {
-                              _changed = true;
+                            onChanged: (value, problem) => _edit(() {
                               _values[field.key] = value;
                               _guesses.remove(field.key);
                               problem == null
@@ -781,7 +783,7 @@ class _FormState extends State<_Form> {
                         ),
                         iconSize: 16,
                         icon: const Icon(Icons.close),
-                        onPressed: () => setState(() => _photos.removeAt(i)),
+                        onPressed: () => _edit(() => _photos.removeAt(i)),
                       ),
                     ),
                   ],
@@ -820,7 +822,7 @@ class _FormState extends State<_Form> {
             ButtonSegment(value: true, label: Text(t.iWantIt)),
           ],
           selected: {_wanted},
-          onSelectionChanged: (now) => setState(() => _wanted = now.single),
+          onSelectionChanged: (now) => _edit(() => _wanted = now.single),
         ),
       ),
       if (!_wanted) ...[
@@ -831,15 +833,13 @@ class _FormState extends State<_Form> {
               IconButton(
                 tooltip: t.fewer,
                 icon: const Icon(Icons.remove),
-                onPressed: _copies > 1 ? () => setState(() => _copies--) : null,
+                onPressed: _copies > 1 ? () => _edit(() => _copies--) : null,
               ),
               Text('$_copies', style: context.letters.titleMedium),
               IconButton(
                 tooltip: t.oneMore,
                 icon: const Icon(Icons.add),
-                onPressed: _copies < 99
-                    ? () => setState(() => _copies++)
-                    : null,
+                onPressed: _copies < 99 ? () => _edit(() => _copies++) : null,
               ),
             ],
           ),
@@ -849,7 +849,7 @@ class _FormState extends State<_Form> {
           text: _condition ?? t.notSet,
           onTap: () async {
             final picked = await askCondition(context, _type, _condition);
-            if (picked != null) setState(() => _condition = picked.$1);
+            if (picked != null) _edit(() => _condition = picked.$1);
           },
         ),
         FactRow(
@@ -860,7 +860,7 @@ class _FormState extends State<_Form> {
             final picked = await askLocation(context, now: _location);
             if (picked == null) return;
             final path = Library.pathOf(picked.$1, await library.locations());
-            setState(() {
+            _edit(() {
               _location = picked.$1;
               _locationName = path.join(' / ');
             });
@@ -872,10 +872,10 @@ class _FormState extends State<_Form> {
             key: ValueKey(('paid', _round)),
             label: t.pricePaid,
             value: _paid,
-            onChanged: (money, problem) {
+            onChanged: (money, problem) => _edit(() {
               _paid = money;
               _paidProblem = problem;
-            },
+            }),
           ),
         ),
         gap(
@@ -888,7 +888,7 @@ class _FormState extends State<_Form> {
             ),
             value: _acquired,
             problem: _problems['*acquired'],
-            onChanged: (value, problem) => setState(() {
+            onChanged: (value, problem) => _edit(() {
               _acquired = value as String?;
               problem == null
                   ? _problems.remove('*acquired')
@@ -911,7 +911,7 @@ class _FormState extends State<_Form> {
                 problem: _problems[field.key],
                 collectionId: _collection,
                 onCopy: true,
-                onChanged: (value, problem) => setState(() {
+                onChanged: (value, problem) => _edit(() {
                   _copyValues[field.key] = value;
                   problem == null
                       ? _problems.remove(field.key)
@@ -927,7 +927,7 @@ class _FormState extends State<_Form> {
             maxLines: 8,
             maxLength: maxLongText,
             decoration: InputDecoration(labelText: t.notes, counterText: ''),
-            onChanged: (text) => _notes = text.trim(),
+            onChanged: (text) => _edit(() => _notes = text.trim()),
           ),
         ),
       ],
