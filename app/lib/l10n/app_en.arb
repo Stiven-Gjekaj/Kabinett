@@ -280,6 +280,7 @@
   "keySaved": "A key is saved",
   "keyMissing": "No key",
   "getKey": "How to get a key",
+  "guideHelp": "This page opens in your browser. The address comes from the author of the type:\n\n{address}\n\nDo not give a password there if you do not know the page.",
   "next": "Next",
   "askDue": "When must it come back?",
   "noDue": "No due date",

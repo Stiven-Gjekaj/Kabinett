@@ -51,6 +51,25 @@ class _KeysScreenState extends State<KeysScreen> {
     if (ok && mounted) setState(() => _have[host] = text.trim().isNotEmpty);
   }
 
+  /// Opens the page that tells how to get a key. Another person can write the
+  /// address, so the user sees it first.
+  Future<void> _guide(LookupDef source) async {
+    final t = context.t;
+    final address = source.key!.guide;
+    final isOurs = context.app.builtInTypes.any(
+      (type) => type.lookups.any((each) => each.key?.guide == address),
+    );
+    final yes =
+        isOurs ||
+        await confirm(
+          context,
+          title: t.getKey,
+          text: t.guideHelp(address: address),
+          yes: t.openLink,
+        );
+    if (yes && mounted) await openLink(context, Uri.parse(address));
+  }
+
   @override
   Widget build(BuildContext context) {
     final t = context.t;
@@ -60,7 +79,10 @@ class _KeysScreenState extends State<KeysScreen> {
         stream: context.library.watchTypes,
         builder: (context, installed) {
           final sources = <String, (LookupDef, Set<String>)>{};
-          for (final type in [...installed, ...context.app.builtInTypes]) {
+          final builtIn = context.app.builtInTypes;
+          // The first type gives the name and the guide for a host, so the
+          // types of the app come before the types of other people.
+          for (final type in [...builtIn, ...installed]) {
             for (final source in type.lookups) {
               final key = source.key;
               if (key == null) continue;
@@ -92,8 +114,7 @@ class _KeysScreenState extends State<KeysScreen> {
                   trailing: IconButton(
                     tooltip: t.getKey,
                     icon: const Icon(Icons.open_in_new),
-                    onPressed: () =>
-                        openLink(context, Uri.parse(source.key!.guide)),
+                    onPressed: () => _guide(source),
                   ),
                   onTap: () => _edit(source),
                 ),
