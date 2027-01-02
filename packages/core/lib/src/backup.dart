@@ -237,18 +237,36 @@ class Backups {
   /// All complete backups, the newest one first.
   Future<List<BackupInfo>> list() async {
     final out = <BackupInfo>[];
+    final closed = <String, Exception>{};
     for (final device in await place.list('')) {
-      if (_deviceName.hasMatch(device)) out.addAll(await _listOf(device));
+      if (_deviceName.hasMatch(device)) {
+        out.addAll(await _listOf(device, closed));
+      }
     }
+    if (out.isEmpty && closed.isNotEmpty) throw closed.values.first;
     return out..sort((a, b) => b.made.compareTo(a.made));
   }
 
-  Future<List<BackupInfo>> _listOf(String device) async {
+  /// A backup that does not open now goes into [closed]. It can be in a cloud
+  /// folder while the device is offline.
+  Future<List<BackupInfo>> _listOf(
+    String device,
+    Map<String, Exception> closed,
+  ) async {
     final out = <BackupInfo>[];
     for (final name in await place.list('$device/backups')) {
       if (!_folderName.hasMatch(name)) continue;
       final path = '$device/backups/$name';
-      final bytes = await place.read('$path/manifest.json');
+      final Uint8List? bytes;
+      try {
+        bytes = await place.read('$path/manifest.json');
+      } on FileSystemException catch (error) {
+        closed[path] = error;
+        continue;
+      } on BackupPlaceException catch (error) {
+        closed[path] = error;
+        continue;
+      }
       if (bytes == null) continue;
       try {
         final json = ObjectReader(
@@ -280,20 +298,23 @@ class Backups {
   }
 
   Future<void> _clean(String device, String? keep) async {
-    final complete = await _listOf(device);
+    final closed = <String, Exception>{};
+    final complete = await _listOf(device, closed);
     bool isDaily(BackupInfo each) => each.reason == BackupReason.daily;
     final kept = {
       ...complete.where(isDaily).take(keptBackups),
       ...complete.where((each) => !isDaily(each)).take(keptBackups),
       ...complete.where((each) => each.path == keep),
     };
-    final keptPaths = {for (final each in kept) each.path};
+    final keptPaths = {for (final each in kept) each.path, ...closed.keys};
     for (final name in await place.list('$device/backups')) {
       final path = '$device/backups/$name';
       if (_folderName.hasMatch(name) && !keptPaths.contains(path)) {
         await place.delete(path);
       }
     }
+    // Nobody knows which photos such a backup needs.
+    if (closed.isNotEmpty) return;
     final used = {for (final each in kept) ...each.photos};
     for (final name in await place.list('$device/photos')) {
       if (!used.contains(p.basenameWithoutExtension(name))) {

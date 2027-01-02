@@ -563,6 +563,29 @@ void main() {
       }
     });
 
+    test('that does not open now does not hide or stop the others', () async {
+      final closed = await make();
+      await app.photos.remove(await app.store.purge([first]));
+      backups = Backups(
+        FaultyPlace(outside, {closed.path: const BackupPlaceException()}),
+      );
+      await expectLater(backups.list(), throwsA(isA<BackupPlaceException>()));
+      for (var i = 0; i < keptBackups; i++) {
+        await make();
+      }
+      expect(await backups.list(), hasLength(keptBackups));
+      // It is still there with its photo when the folder works again.
+      backups = Backups(FolderPlace(outside));
+      expect((await backups.list()).last.path, closed.path);
+      final (_, missing) = await backups.restore(
+        closed,
+        app.store,
+        app.photos,
+        RestoreMode.bringBack,
+      );
+      expect(missing, 0);
+    });
+
     test('says when the outside folder is gone', () async {
       outside.deleteSync(recursive: true);
       await expectLater(make(), throwsA(isA<BackupPlaceException>()));
