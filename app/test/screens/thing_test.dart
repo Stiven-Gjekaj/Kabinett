@@ -68,4 +68,22 @@ void main() {
     expect(canSave(), isFalse);
     await tap(tester, find.text(t.cancel));
   });
+
+  testWidgets('a double tap adds one copy, and Undo removes it', (
+    tester,
+  ) async {
+    final (app, thing) = await open(tester, wanted: true);
+    await waitFor(tester, find.text(t.addCopy));
+    await tester.tap(find.text(t.addCopy));
+    await tester.pump(const Duration(milliseconds: 60));
+    await tester.tap(find.text(t.addCopy), warnIfMissed: false);
+    await settle(tester);
+    expect(await app.library.copiesOf(thing), hasLength(1));
+    expect((await app.library.thing(thing))!.wanted, isFalse);
+
+    await tap(tester, find.text(t.undo));
+    await settle(tester);
+    expect(await app.library.copiesOf(thing), isEmpty);
+    expect((await app.library.thing(thing))!.wanted, isTrue);
+  });
 }

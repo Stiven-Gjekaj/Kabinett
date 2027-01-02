@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 
 import 'package:desktop_drop/desktop_drop.dart';
+import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:kabinett_core/kabinett_core.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -281,11 +282,7 @@ class _Thing extends StatelessWidget {
         ),
         Heading(
           t.copiesCount(n: details.copies.length),
-          trailing: TextButton.icon(
-            onPressed: () => context.library.addCopy(_id),
-            icon: const Icon(Icons.add),
-            label: Text(t.addCopy),
-          ),
+          trailing: _AddCopy(details.row),
         ),
         if (details.copies.isEmpty)
           Text(
@@ -324,6 +321,54 @@ class _Thing extends StatelessWidget {
             ),
     );
   }
+}
+
+/// Adds a copy, and gives a way back.
+class _AddCopy extends StatefulWidget {
+  const _AddCopy(this.thing);
+  final ThingRow thing;
+
+  @override
+  State<_AddCopy> createState() => _AddCopyState();
+}
+
+class _AddCopyState extends State<_AddCopy> {
+  bool _busy = false;
+
+  Future<void> _add() async {
+    // The second tap of a double tap is not a second copy.
+    if (_busy) return;
+    _busy = true;
+    final t = context.t;
+    final library = context.library;
+    final thing = widget.thing;
+    await Future.wait([
+      tryTo(context, () async {
+        final copy = await library.addCopy(thing.id);
+        if (!mounted) return;
+        tell(
+          context,
+          t.copyAdded,
+          action: t.undo,
+          onAction: () => unawaited(
+            library.store.write([
+              Edit.delete(RecordKind.copy, copy),
+              Edit(RecordKind.thing, thing.id, {'wanted': thing.wanted}),
+            ]),
+          ),
+        );
+      }),
+      Future<void>.delayed(kDoubleTapTimeout),
+    ]);
+    _busy = false;
+  }
+
+  @override
+  Widget build(BuildContext context) => TextButton.icon(
+    onPressed: _add,
+    icon: const Icon(Icons.add),
+    label: Text(context.t.addCopy),
+  );
 }
 
 bool _has(Object? value) =>

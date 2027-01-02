@@ -177,6 +177,7 @@
   "putOnWishlist": "Put on the wishlist",
   "history": "Changes",
   "movedToTrash": "The item is in the trash",
+  "copyAdded": "The app added a copy",
   "undo": "Undo",
   "addDetail": "Add a detail",
   "copiesCount": "{n, plural, =0{No copies} =1{1 copy} other{{n} copies}}",
