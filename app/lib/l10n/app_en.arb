@@ -25,6 +25,7 @@
   "unknownProblem": "There was a fault: {reason}",
   "syncNotLinked": "The other device does not know this device. Link the two devices again.",
   "syncRemoved": "Someone removed this device on another device. Link it again to continue.",
+  "syncRemovedHere": "You removed the other device before. It knows this now. Show a new code on it and scan that code. If this does not work, show a code here and scan it with the other device.",
   "syncUpdateThis": "The app on this device is too old. Install the newest version.",
   "syncUpdateOther": "The app on the other device is too old. Install the newest version there.",
   "syncClock": "The clocks of the two devices are too far apart. Set the date and time on both devices to automatic.",

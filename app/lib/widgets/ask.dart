@@ -416,6 +416,7 @@ String problemText(Texts t, Object error) => switch (error) {
 String syncProblem(Texts t, SyncStop stop) => switch (stop) {
   SyncStop.notLinked => t.syncNotLinked,
   SyncStop.removed => t.syncRemoved,
+  SyncStop.removedHere => t.syncRemovedHere,
   SyncStop.updateThis => t.syncUpdateThis,
   SyncStop.updateOther => t.syncUpdateOther,
   SyncStop.clock => t.syncClock,

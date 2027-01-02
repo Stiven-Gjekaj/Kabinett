@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 import 'dart:typed_data';
@@ -271,6 +272,7 @@ class SyncService {
     code.hosts,
     code.port,
     (key) => keyText(key) == keyText(code.key),
+    isKnown: true,
     (channel, me) => linkWithCode(
       channel,
       code,
@@ -289,6 +291,7 @@ class SyncService {
     hosts,
     port,
     (_) => true,
+    isKnown: false,
     (channel, me) => linkWithDigits(
       channel,
       me,
@@ -302,8 +305,9 @@ class SyncService {
     int port,
     bool Function(Uint8List key) accept,
     Future<DeviceIdentity> Function(SyncChannel channel, DeviceIdentity me)
-    steps,
-  ) async {
+    steps, {
+    required bool isKnown,
+  }) async {
     await start();
     if (!hosts.every(isLocalAddress)) {
       throw const SyncException(SyncStop.linkWrong, 'address');
@@ -317,13 +321,21 @@ class SyncService {
       accept: accept,
     );
     try {
+      if (await _isRemoved(keyText(channel.remoteKey))) {
+        // The other device hears it, makes a new key, and can link again.
+        await channel.refuse(SyncStop.removed);
+        throw const SyncException(SyncStop.removedHere);
+      }
       final other = await steps(channel, await _me());
       _tries.clear();
       unawaited(_connectAll());
       return other;
     } on SyncException catch (error) {
-      // A new key makes a new link possible after a removal.
-      if (error.stop == SyncStop.removed) await _forgetAll();
+      if (error.stop == SyncStop.removed) {
+        // A code shows that this is the device that the person selected.
+        // Without a code, only the link to that device goes away.
+        isKnown ? await _forgetAll() : await _forget(channel.remoteKey);
+      }
       rethrow;
     } finally {
       channel.close();
@@ -359,7 +371,7 @@ class SyncService {
   ]) async {
     final db = store.db;
     if (await _isRemoved(other.key)) {
-      throw const SyncException(SyncStop.removed);
+      throw const SyncException(SyncStop.removedHere);
     }
     final me = await _me();
     await db.transaction(() async {
@@ -438,10 +450,30 @@ class SyncService {
     }
   }
 
+  /// Forgets the link to a device that says that this device is removed.
+  ///
+  /// The other links stay. Each of those devices says it too if it is true.
+  /// Without a link, a new key makes a new link possible.
+  Future<void> _forget(Uint8List key) async {
+    final peer = await _peerWith(key);
+    if (peer != null) {
+      final db = store.db;
+      await (db.delete(
+        db.peers,
+      )..where((p) => p.device.equals(peer.device))).go();
+      _sessions[peer.device]?.session.stop();
+      _status.remove(peer.device);
+    }
+    if ((await peers()).isEmpty) return _forgetAll();
+    _tell();
+  }
+
   /// Forgets all links and makes a new key.
   Future<void> _forgetAll() async {
     final db = store.db;
     await db.delete(db.peers).go();
+    // The code in the window has the old key.
+    _window?.close();
     for (final live in _sessions.values.toList()) {
       live.session.stop();
     }
@@ -460,11 +492,22 @@ class SyncService {
     _handshakes++;
     final SyncChannel channel;
     final SyncMessage hello;
+    SyncChannel? shaken;
     try {
-      channel = await SyncChannel.answer(sodium, link, await _ownKeys());
+      channel = shaken = await SyncChannel.answer(
+        sodium,
+        link,
+        await _ownKeys(),
+      );
       hello = await channel.expect(MessageKind.hello);
-    } on SyncException {
-      return link.close();
+    } on SyncException catch (error) {
+      link.close();
+      if (shaken != null &&
+          error.stop == SyncStop.removed &&
+          await _peerWith(shaken.remoteKey) != null) {
+        await _forget(shaken.remoteKey);
+      }
+      return;
     } finally {
       _handshakes--;
     }
@@ -566,7 +609,9 @@ class SyncService {
     } on SyncException catch (error) {
       link.close();
       if (peer == null || _sessions.containsKey(peer!.device)) return;
-      if (error.stop == SyncStop.removed) return _forgetAll();
+      if (error.stop == SyncStop.removed) {
+        return _forget(base64Url.decode(peer!.publicKey));
+      }
       _show(peer, error);
     }
   }
@@ -648,7 +693,7 @@ class SyncService {
       live.ended.complete();
     }
     if (reason is SyncException && reason.stop == SyncStop.removed) {
-      return _forgetAll();
+      return _forget(channel.remoteKey);
     }
     _show(peer, reason ?? const SyncException(SyncStop.lost));
   }

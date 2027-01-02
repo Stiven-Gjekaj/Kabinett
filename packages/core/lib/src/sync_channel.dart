@@ -26,6 +26,9 @@ enum SyncStop {
   /// The user removed this device on another device.
   removed,
 
+  /// The user removed the other device, here or on a linked device.
+  removedHere,
+
   /// This app is too old for the other device.
   updateThis,
 
@@ -401,7 +404,9 @@ class SyncChannel {
   /// Tells the reason to the other side, and closes.
   Future<void> refuse(SyncStop stop) async {
     try {
-      await send(SyncMessage(MessageKind.refuse, {'reason': stop.name}));
+      // The other side reads the reason as a text about itself.
+      final reason = stop == SyncStop.removedHere ? SyncStop.removed : stop;
+      await send(SyncMessage(MessageKind.refuse, {'reason': reason.name}));
       // Give the message time to arrive before the socket goes away.
       await Future<void>.delayed(const Duration(milliseconds: 100));
     } on SyncException {
@@ -416,6 +421,7 @@ class SyncChannel {
         // The other side speaks about itself.
         SyncStop.updateThis => SyncStop.updateOther,
         SyncStop.updateOther => SyncStop.updateThis,
+        SyncStop.removedHere => SyncStop.damaged,
         final other => other,
       });
 

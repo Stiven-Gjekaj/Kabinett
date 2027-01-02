@@ -9,6 +9,7 @@ import 'package:kabinett_core/kabinett_core.dart';
 import 'package:kabinett_core/src/noise.dart';
 import 'package:kabinett_core/src/sync_channel.dart';
 import 'package:kabinett_core/src/sync_link.dart';
+import 'package:kabinett_core/src/sync_session.dart';
 import 'package:sodium/sodium_sumo.dart';
 import 'package:test/test.dart';
 
@@ -512,6 +513,84 @@ void main() {
     final collection = await addCollection(a.store);
     expect(collection, isNotEmpty);
     expect(await b.store.db.select(b.store.db.collections).get(), isEmpty);
+  });
+
+  test('a link to a removed device keeps the other links', () async {
+    final a = await device('A', alone: true);
+    final b = await device('B', alone: true);
+    final c = await device('C', alone: true);
+    await b.link(a);
+    await synced(a, b);
+    await c.link(b);
+    await synced(b, c);
+    await c.service.stop();
+    await until(() => b.statusOf(c).phase == PeerPhase.away);
+    await b.service.remove(c.store.deviceId);
+    final oldKey = c.keys.secret;
+    final key = b.keys.secret;
+
+    await expectLater(b.link(c), stops(SyncStop.removedHere));
+    expect((await b.service.peers()).single.name, 'A');
+    expect(b.keys.secret, key);
+
+    // C heard it, so a new code works.
+    await until(() => c.keys.secret != oldKey);
+    expect(await c.service.peers(), isEmpty);
+    expect(c.service.window, isNull);
+    await b.link(c);
+    await synced(b, c);
+    await synced(a, b);
+  });
+
+  test('a removed device that links with digits hears it', () async {
+    final a = await device('A', alone: true);
+    final b = await device('B', alone: true);
+    final c = await device('C', alone: true);
+    await b.link(a);
+    await c.link(b);
+    await c.service.stop();
+    await until(() => b.statusOf(c).phase == PeerPhase.away);
+    await b.service.remove(c.store.deviceId);
+    Future<DeviceIdentity> digits() async {
+      await c.service.openWindow(askDigits: (_) async => true);
+      return b.service.linkByDigits(
+        ['127.0.0.1'],
+        c.service.listeningPort!,
+        (_) async => true,
+      );
+    }
+
+    final oldKey = c.keys.secret;
+    await expectLater(digits(), stops(SyncStop.removedHere));
+    await until(() => c.keys.secret != oldKey);
+    await digits();
+    await synced(b, c);
+    expect(await b.service.peers(), hasLength(2));
+  });
+
+  test('a device that says "removed" ends only its own link', () async {
+    final a = await device('A', alone: true);
+    final b = await device('B', alone: true);
+    final c = await device('C', alone: true);
+    await b.link(a);
+    await c.link(b);
+    await synced(a, b);
+    await c.service.stop();
+    await until(() => b.statusOf(c).phase == PeerPhase.away);
+    final key = b.keys.secret;
+    final channel = await SyncChannel.connect(
+      sodium,
+      await dialSocket('127.0.0.1', b.service.listeningPort!),
+      NoiseKeys.fromSecret(sodium, c.keys.secret!),
+      accept: (_) => true,
+    );
+    await channel.send(syncHello(c.store, 'C'));
+    await channel.expect(MessageKind.hello);
+    await channel.refuse(SyncStop.removed);
+    await until(() async => (await b.service.peers()).length == 1);
+    expect((await b.service.peers()).single.name, 'A');
+    expect(b.keys.secret, key);
+    await synced(a, b);
   });
 
   test('clocks that differ stop the sync, and a repair starts it', () async {
