@@ -459,4 +459,72 @@ void main() {
             .single;
     expect((thing.copies, thing.wanted), (2, true));
   });
+
+  /// The export of the collection without some columns.
+  Future<String> without(Set<String> columns) async {
+    final file = table(await exportCsv(library, collection));
+    return [
+      for (final row in [file.headers, ...file.rows])
+        [
+          for (final (i, cell) in row.indexed)
+            if (!columns.contains(file.headers[i]))
+              '"${cell.replaceAll('"', '""')}"',
+        ].join(','),
+    ].join('\n');
+  }
+
+  test('A file without the copy ids adds no copy', () async {
+    final one = await library.addThing(
+      collection,
+      {'name': 'One'},
+      copyFields: {'condition': 'Mint'},
+    );
+    final two = await library.addThing(
+      collection,
+      {'name': 'Two'},
+      copyFields: {'condition': 'Mint'},
+    );
+    await library.addCopy(two, fields: {'condition': 'Played'});
+    final text = await without({'Copy id'});
+    final same = await plan(text);
+    expect((same.newCopies, same.isEmpty), (0, true));
+    expect(same.problems, isEmpty);
+
+    // The one copy of an item can change. Of two copies, no one is the right
+    // one.
+    final next = await plan(text.replaceAll('Mint', 'Poor'));
+    expect(next.newCopies, 0);
+    expect(next.count(CsvAction.fail), 0);
+    expect(next.problems.single.column, 'Copy id');
+    await next.apply();
+    expect((await library.copiesOf(one)).single.condition, 'Poor');
+    expect((await library.copiesOf(two)).map((c) => c.condition).toSet(), {
+      'Mint',
+      'Played',
+    });
+  });
+
+  test('A copy id that does not fit gives a problem', () async {
+    final id = await library.addThing(
+      collection,
+      {'name': 'A'},
+      copyFields: {'condition': 'Mint'},
+    );
+    final copy = (await library.copiesOf(id)).single.id;
+    final strange = await plan(
+      await edited({'Copy id': newId(), 'Name': 'B', 'Condition': 'Poor'}),
+    );
+    expect(strange.problems.single.column, 'Copy id');
+    expect(strange.newCopies, 0);
+    await strange.apply();
+    expect((await library.thing(id))!.title, 'B');
+    expect((await library.copiesOf(id)).single.condition, 'Mint');
+
+    final text = await exportCsv(library, collection);
+    final twice = await plan(
+      '$text${table(text).rows.single.map((c) => '"$c"').join(',')}\n',
+    );
+    expect(twice.problems.single.line, 3);
+    expect(twice.problems.single.value, copy);
+  });
 }

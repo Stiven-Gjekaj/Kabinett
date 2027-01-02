@@ -572,7 +572,7 @@ class _PlanMaker {
     this.options,
     this.byIdentity,
     this.things,
-    this.copies,
+    this.copiesOf,
     this.locations,
     this.tags,
     this.tagsOf,
@@ -587,8 +587,7 @@ class _PlanMaker {
   ) async {
     final db = plan._library.db;
     final things = <String, ThingRow>{};
-    final counts = <String, int>{};
-    final copies = <String, CopyRow>{};
+    final copies = <String, List<CopyRow>>{};
     for (final row
         in await (db.select(db.things)..where(
               (t) => t.collectionId.equals(plan._collectionId) & t.alive,
@@ -600,8 +599,7 @@ class _PlanMaker {
       db.copies,
     )..where((c) => c.alive)).get()) {
       if (!things.containsKey(row.thingId)) continue;
-      copies[row.id] = row;
-      counts[row.thingId] = (counts[row.thingId] ?? 0) + 1;
+      (copies[row.thingId] ??= []).add(row);
     }
     final rows = await (db.select(db.locations)..where((l) => l.alive)).get();
     final locations = {for (final row in rows) row.id: row};
@@ -620,7 +618,7 @@ class _PlanMaker {
             thing.id,
             thing.title,
             fromFile: false,
-            copies: counts[thing.id] ?? 0,
+            copies: copies[thing.id]?.length ?? 0,
           ),
       },
       things,
@@ -646,7 +644,7 @@ class _PlanMaker {
   final CsvOptions options;
   final Map<String, _Known> byIdentity;
   final Map<String, ThingRow> things;
-  final Map<String, CopyRow> copies;
+  final Map<String, List<CopyRow>> copiesOf;
   final Map<String, String> locations;
   final Map<String, String> tags;
   final Map<String, Set<String>> tagsOf;
@@ -678,15 +676,14 @@ class _PlanMaker {
       cells[column.target] = (value, column);
     }
     final bad = <CsvProblem>[];
+    CsvProblem problemOf(String target, String reason) => CsvProblem(
+      line,
+      cells[target]?.$2.header ?? CsvPart.of(target)?.label ?? '',
+      cells[target]?.$1 ?? '',
+      reason,
+    );
     void problem(String target, String reason) {
-      bad.add(
-        CsvProblem(
-          line,
-          cells[target]?.$2.header ?? '',
-          cells[target]?.$1 ?? '',
-          reason,
-        ),
-      );
+      bad.add(problemOf(target, reason));
       // A value that does not fit is not an empty cell. It changes nothing.
       mapped.remove(target);
     }
@@ -806,6 +803,7 @@ class _PlanMaker {
         _tags(text(CsvPart.tags)).toSet(),
         fileCopy,
         copyFields(),
+        (target, reason) => plan.problems.add(problemOf(target, reason)),
       );
       return;
     }
@@ -904,6 +902,7 @@ class _PlanMaker {
     Set<String> newTags,
     String? fileCopy,
     Map<String, Object?> copyFields,
+    void Function(String target, String reason) problem,
   ) {
     final edits = <Edit>[];
     final old = jsonDecode(thing.fieldValues) as Map<String, Object?>;
@@ -926,8 +925,15 @@ class _PlanMaker {
     }
     if (fields.isNotEmpty) edits.add(Edit(RecordKind.thing, thing.id, fields));
     var added = 0;
-    final copy = copies[fileCopy];
-    if (copy != null && copy.thingId == thing.id && usedCopies.add(copy.id)) {
+    // With no column for the copy id, a row can only mean the one copy.
+    final named = mapped.contains(CsvPart.copy.id);
+    final all = copiesOf[thing.id] ?? const <CopyRow>[];
+    final copy = named
+        ? all.where((each) => each.id == fileCopy).firstOrNull
+        : all.length == 1
+        ? all.single
+        : null;
+    Map<String, Object?> differences(CopyRow copy) {
       final own = jsonDecode(copy.fieldValues) as Map<String, Object?>;
       final before = {
         'condition': copy.condition,
@@ -947,11 +953,31 @@ class _PlanMaker {
           change[key] = copyFields[key] ?? (key == 'notes' ? '' : null);
         }
       }
+      return change;
+    }
+
+    if (copy != null && usedCopies.add(copy.id)) {
+      final change = differences(copy);
       if (change.isNotEmpty) edits.add(Edit(RecordKind.copy, copy.id, change));
-    } else if (fileCopy == null && copyFields.isNotEmpty) {
-      // The user added a row for one more copy.
-      edits.addAll(_copy(thing.id, copyFields, null));
-      added = 1;
+    } else if (named && fileCopy == null) {
+      if (copyFields.isNotEmpty) {
+        // The user added a row for one more copy.
+        edits.addAll(_copy(thing.id, copyFields, null));
+        added = 1;
+      }
+    } else if (named) {
+      problem(
+        CsvPart.copy.id,
+        copy == null
+            ? 'This item has no such copy. The copy did not change'
+            : 'Two rows have this copy. Only the first one changes it',
+      );
+    } else if (copyFields.isNotEmpty &&
+        all.every((copy) => differences(copy).isNotEmpty)) {
+      problem(
+        CsvPart.copy.id,
+        'The file does not say which copy this is. No copy changed',
+      );
     }
     if (edits.isNotEmpty) plan._edits.add(edits);
     plan.rows.add(
