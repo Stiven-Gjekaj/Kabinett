@@ -89,30 +89,13 @@ class _AddScreenState extends State<AddScreen> {
         orElse: () => cards.first,
       );
       return _Form(
-        key: ValueKey(card.row.id),
         card: card,
+        cards: cards,
         edit: widget.edit,
         like: widget.like,
         code: widget.code,
         onOpen: widget.onOpen,
-        onCollection: widget.edit != null || cards.length < 2
-            ? null
-            : () async {
-                final id = await choose<String>(
-                  context,
-                  title: t.collections,
-                  choices: [
-                    for (final each in cards)
-                      Choice(
-                        each.row.id,
-                        each.row.name,
-                        icon: typeIcon(each.type.icon),
-                        on: each.row.id == card.row.id,
-                      ),
-                  ],
-                );
-                if (id != null) setState(() => _collection = id);
-              },
+        onCollection: (id) => setState(() => _collection = id),
       );
     },
   );
@@ -120,8 +103,8 @@ class _AddScreenState extends State<AddScreen> {
 
 class _Form extends StatefulWidget {
   const _Form({
-    super.key,
     required this.card,
+    required this.cards,
     required this.edit,
     required this.like,
     required this.code,
@@ -129,15 +112,24 @@ class _Form extends StatefulWidget {
     required this.onCollection,
   });
   final CollectionCard card;
+  final List<CollectionCard> cards;
   final ThingDetails? edit;
   final Map<String, Object?> like;
   final String? code;
   final ValueChanged<String>? onOpen;
-  final VoidCallback? onCollection;
+  final ValueChanged<String> onCollection;
 
   @override
   State<_Form> createState() => _FormState();
 }
+
+typedef _Fit = ({
+  Map<String, Object?> values,
+  Map<String, Object?> copyValues,
+  String? condition,
+  Map<String, String> problems,
+  List<String> lost,
+});
 
 class _FormState extends State<_Form> {
   late Map<String, Object?> _values;
@@ -174,6 +166,154 @@ class _FormState extends State<_Form> {
     if (code != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) => _useCode(code));
     }
+  }
+
+  @override
+  void didUpdateWidget(_Form oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final before = oldWidget.card;
+    if (!_isNew || before.row.id == widget.card.row.id) return;
+    if (before.type.id != _type.id) _moveTo(before.type, _type);
+  }
+
+  Future<void> _selectCollection() async {
+    final t = context.t;
+    final id = await choose<String>(
+      context,
+      title: t.collections,
+      choices: [
+        for (final each in widget.cards)
+          Choice(
+            each.row.id,
+            each.row.name,
+            icon: typeIcon(each.type.icon),
+            on: each.row.id == _collection,
+          ),
+      ],
+    );
+    if (id == null || id == _collection || !mounted) return;
+    final next = widget.cards.firstWhere((each) => each.row.id == id);
+    final isOtherType = next.type.id != _type.id;
+    if (isOtherType) {
+      final lost = _fit(_type, next.type).lost;
+      if (lost.isNotEmpty) {
+        final yes = await confirm(
+          context,
+          title: t.changeCollectionTitle(name: next.row.name),
+          text: t.changeCollectionHelp(lost: lost.join('\n')),
+          yes: t.changeCollection,
+        );
+        if (!yes || !mounted) return;
+      }
+    }
+    widget.onCollection(id);
+    await WidgetsBinding.instance.endOfFrame;
+    // The sources of the new type can know the code.
+    final code = widget.code;
+    if (mounted &&
+        isOtherType &&
+        code != null &&
+        _values[_type.title] == null) {
+      await _useCode(code);
+    }
+  }
+
+  /// The values that [next] has a place for, and the ones that it has not.
+  _Fit _fit(TypeDef before, TypeDef next) {
+    final required = context.t.required;
+    final values = <String, Object?>{};
+    final copyValues = <String, Object?>{};
+    final problems = <String, String>{};
+    final lost = <String>[];
+    final hasTitle = displayText(_values[before.title]).isNotEmpty;
+    final code = codeFieldOf(before);
+
+    bool isOpen(FieldDef? field) =>
+        field != null && !field.hidden && !field.isCalculated;
+    void lose(FieldDef? field, Object value) =>
+        lost.add('${field?.label}: ${field?.display(value)}');
+
+    for (final MapEntry(:key, :value) in _values.entries) {
+      if (value == null) continue;
+      final isTitle = key == before.title;
+      final target = isTitle
+          ? next.title
+          : key == code && next.thingField(key) == null
+          ? codeFieldOf(next)
+          : key;
+      final field = next.thingField(target);
+      final fits = isTitle
+          ? field?.convert(value)
+          : target == next.title && hasTitle
+          ? null
+          : field?.problemWith(value) == null
+          ? value
+          : null;
+      if (isOpen(field) && fits != null) {
+        values[target!] = fits;
+      } else {
+        lose(before.thingField(key), value);
+      }
+    }
+    for (final MapEntry(:key, :value) in _copyValues.entries) {
+      if (value == null) continue;
+      final field = next.copyField(key);
+      if (isOpen(field) && field!.problemWith(value) == null) {
+        copyValues[key] = value;
+      } else {
+        lose(before.copyField(key), value);
+      }
+    }
+    final condition = _condition;
+    final keepsCondition =
+        condition == null ||
+        next.conditions.isEmpty ||
+        next.conditions.contains(condition);
+    if (!keepsCondition) lost.add('${context.t.condition}: $condition');
+    // A text that is not a value is still a text of the user.
+    for (final MapEntry(:key, :value) in _problems.entries) {
+      final was = before.thingField(key) ?? before.copyField(key);
+      if (value == required) continue;
+      final now = before.thingField(key) == null
+          ? next.copyField(key)
+          : next.thingField(key);
+      if (was == null || isOpen(now) && now!.kind == was.kind) {
+        problems[key] = value;
+      } else {
+        lost.add(was.label);
+      }
+    }
+    return (
+      values: values,
+      copyValues: copyValues,
+      condition: keepsCondition ? condition : null,
+      problems: problems,
+      lost: lost,
+    );
+  }
+
+  void _moveTo(TypeDef before, TypeDef next) {
+    final fit = _fit(before, next);
+    for (final (old, now) in [
+      (_values, fit.values),
+      (_copyValues, fit.copyValues),
+    ]) {
+      for (final key in {...old.keys, ...now.keys, ..._problems.keys}) {
+        if (fit.problems.containsKey(key) ||
+            old[key] == now[key] && old[key] != null) {
+          continue;
+        }
+        _versions[key] = (_versions[key] ?? 0) + 1;
+      }
+    }
+    _values = fit.values;
+    _copyValues = fit.copyValues;
+    _condition = fit.condition;
+    _problems
+      ..clear()
+      ..addAll(fit.problems);
+    if (_guesses.contains(before.title)) _guesses.add(next.title);
+    _guesses.removeWhere((key) => !_values.containsKey(key));
   }
 
   @override
@@ -555,13 +695,13 @@ class _FormState extends State<_Form> {
     final t = context.t;
     final aiOn = context.app.settings.aiProvider != 'off';
     return [
-      if (widget.onCollection != null)
+      if (widget.cards.length > 1)
         Padding(
           padding: const EdgeInsets.only(bottom: 8),
           child: ActionChip(
             avatar: Icon(typeIcon(_type.icon), size: 18),
             label: Text(widget.card.row.name),
-            onPressed: widget.onCollection,
+            onPressed: _selectCollection,
           ),
         ),
       Wrap(
@@ -760,7 +900,12 @@ class _FormState extends State<_Form> {
           if (!field.isCalculated)
             gap(
               FieldEditor(
-                key: ValueKey(('copy', field.key, _round)),
+                key: ValueKey((
+                  'copy',
+                  field.key,
+                  _versions[field.key] ?? 0,
+                  _round,
+                )),
                 field: field,
                 value: _copyValues[field.key],
                 problem: _problems[field.key],
