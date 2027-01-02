@@ -96,6 +96,18 @@ final class BackupFolder: NSObject, UIDocumentPickerDelegate {
         if !files.fileExists(atPath: root.path) { throw CocoaError(.fileNoSuchFile) }
         if !files.fileExists(atPath: url.path) { return [String]() }
         return try files.contentsOfDirectory(atPath: url.path)
+      case "lengths":
+        if !files.fileExists(atPath: root.path) { throw CocoaError(.fileNoSuchFile) }
+        if !files.fileExists(atPath: url.path) { return [String: Int]() }
+        var lengths: [String: Int] = [:]
+        let keys: Set<URLResourceKey> = [.fileSizeKey, .isRegularFileKey]
+        for file in try files.contentsOfDirectory(
+          at: url, includingPropertiesForKeys: Array(keys))
+        {
+          let values = try file.resourceValues(forKeys: keys)
+          if values.isRegularFile == true { lengths[file.lastPathComponent] = values.fileSize }
+        }
+        return lengths
       case "read":
         return try read(url).map(FlutterStandardTypedData.init(bytes:))
       case "write":

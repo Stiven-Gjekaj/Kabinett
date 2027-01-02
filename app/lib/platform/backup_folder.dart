@@ -59,7 +59,17 @@ class AndroidFolderPlace implements BackupPlace {
       _files.child(root, name.split('/'));
 
   @override
-  Future<List<String>> list(String folder) => _checked(() async {
+  Future<List<String>> list(String folder) async => [
+    for (final file in await _filesIn(folder)) file.name,
+  ];
+
+  @override
+  Future<Map<String, int?>> lengths(String folder) async => {
+    for (final file in await _filesIn(folder))
+      if (!file.isDir) file.name: file.length < 0 ? null : file.length,
+  };
+
+  Future<List<SafDocumentFile>> _filesIn(String folder) => _checked(() async {
     if (!await _files.hasPersistedPermission(
       root,
       checkRead: true,
@@ -69,7 +79,7 @@ class AndroidFolderPlace implements BackupPlace {
     }
     final at = folder.isEmpty ? root : (await _find(folder))?.uri;
     if (at == null) return const [];
-    return [for (final file in await _files.list(at)) file.name];
+    return _files.list(at);
   });
 
   @override
@@ -139,6 +149,12 @@ class AppleFolderPlace implements BackupPlace {
   @override
   Future<List<String>> list(String folder) async =>
       (await _call<List<Object?>>('list', {'path': folder}))!.cast<String>();
+
+  @override
+  Future<Map<String, int?>> lengths(String folder) async =>
+      (await _call<Map<Object?, Object?>>('lengths', {
+        'path': folder,
+      }))!.cast<String, int?>();
 
   @override
   Future<Uint8List?> read(String name) => _call('read', {'path': name});

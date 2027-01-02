@@ -591,6 +591,25 @@ void main() {
       expect(missing, 0);
     });
 
+    test(
+      'writes a photo again that the folder does not hold in full',
+      () async {
+        final info = await make();
+        final photo = File('${outside.path}/${info.device}/photos/$hash.jpg');
+        final bytes = photo.readAsBytesSync();
+        photo.writeAsBytesSync([]);
+        await make();
+        expect(photo.readAsBytesSync(), bytes);
+      },
+    );
+
+    test('does not write a photo again that is there', () async {
+      await make();
+      const closed = BackupPlaceException();
+      backups = Backups(FaultyPlace(outside, {'photos/': closed}));
+      expect((await make()).photos, {hash});
+    });
+
     test('that stops halfway leaves no files', () async {
       await make();
       final before = filesIn(outside);

@@ -41,6 +41,10 @@ abstract interface class BackupPlace {
   /// The names of the files and folders in [folder].
   Future<List<String>> list(String folder);
 
+  /// The length of each file in [folder], or null if the system does not know
+  /// it.
+  Future<Map<String, int?>> lengths(String folder);
+
   Future<Uint8List?> read(String name);
 
   /// Writes a file. It must not show a file that is not complete.
@@ -65,6 +69,14 @@ class FolderPlace implements BackupPlace {
     if (!at.existsSync()) return const [];
     return [await for (final each in at.list()) p.basename(each.path)];
   }
+
+  @override
+  Future<Map<String, int?>> lengths(String folder) async => {
+    for (final name in await list(folder))
+      if (await File('${_path(folder)}/$name').stat() case final stat
+          when stat.type == FileSystemEntityType.file)
+        name: stat.size,
+  };
 
   @override
   Future<Uint8List?> read(String name) async {
@@ -188,18 +200,16 @@ class Backups {
     }
     final (data, hashes, things, copies) = built;
     final present = hashes.where(photos.has).toSet();
-    final there = {
-      for (final name in await place.list('$device/photos'))
-        p.basenameWithoutExtension(name),
-    };
+    final there = await place.lengths('$device/photos');
     var done = 0;
     for (final hash in present) {
       cancel?.check();
-      if (!there.contains(hash)) {
-        await place.write(
-          '$device/photos/$hash.jpg',
-          await photos.file(hash).readAsBytes(),
-        );
+      final photo = photos.file(hash);
+      final name = '$hash.jpg';
+      // A cloud folder can make a file empty or cut it.
+      if (!there.containsKey(name) ||
+          there[name] != null && there[name] != await photo.length()) {
+        await place.write('$device/photos/$name', await photo.readAsBytes());
       }
       onProgress?.call(++done / present.length * 0.9);
     }
