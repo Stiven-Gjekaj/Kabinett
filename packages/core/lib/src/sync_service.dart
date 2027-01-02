@@ -20,6 +20,9 @@ const syncPort = 47820;
 const syncServiceType = '_kabinett._tcp';
 const _maxHandshakes = 8;
 
+/// The longest wait of a close for work that still runs.
+const _closeTime = Duration(seconds: 2);
+
 /// Keeps the secret key of this device in the secure storage.
 abstract interface class KeyBox {
   Future<Uint8List?> read();
@@ -196,21 +199,21 @@ class SyncService {
     _running = true;
     _server = server;
     _serving = server.listen(
-      (socket) => unawaited(answer(SocketLink(socket))),
+      (socket) => _spawn(answer(SocketLink(socket))),
       onError: (_) {},
     );
     _finding = finder.near.listen((devices) {
       _near = devices;
       _tell();
-      unawaited(_connectAll());
+      _spawn(_connectAll());
     });
     try {
       await finder.start(nearName, server.port);
     } on Exception {
       // A person can type an address without the discovery.
     }
-    _tick = Timer.periodic(retry, (_) => unawaited(_connectAll()));
-    unawaited(_connectAll());
+    _tick = Timer.periodic(retry, (_) => _spawn(_connectAll()));
+    _spawn(_connectAll());
     _tell();
   }
 
@@ -241,9 +244,33 @@ class SyncService {
     _tell();
   }
 
+  /// Stops for good. After this, nothing here uses the database, so the caller
+  /// can close it.
   Future<void> close() async {
     await stop();
+    for (final link in _handshakes.toList()) {
+      link.close();
+    }
+    final wait = Stopwatch()..start();
+    while (_tasks.isNotEmpty && wait.elapsed < _closeTime) {
+      await Future.any([
+        Future.wait(_tasks.toList()),
+        // A person can still look at a question, or an address is slow.
+        Future<void>.delayed(_closeTime - wait.elapsed),
+      ]);
+    }
     await _changes.close();
+  }
+
+  /// The work that nobody waits for, except [close].
+  final _tasks = <Future<void>>{};
+
+  void _spawn(Future<void> task) {
+    final end = task.then<void>((_) {}, onError: (_) {});
+    _tasks.add(end);
+    unawaited(end.then((_) => _tasks.remove(end)));
+    // An error that nobody expects still comes out.
+    unawaited(task.whenComplete(() {}));
   }
 
   /// The addresses of this device on the local network.
@@ -355,7 +382,7 @@ class SyncService {
       }
       final other = await steps(channel, await _me());
       _tries.clear();
-      unawaited(_connectAll());
+      _spawn(_connectAll());
       return other;
     } on SyncException catch (error) {
       if (error.stop == SyncStop.removed) {
@@ -654,7 +681,7 @@ class SyncService {
           .write(PeersCompanion(address: Value(_join(hosts, port))));
       tries.reset();
       // The connection lives on. The search for the others does not wait.
-      unawaited(
+      _spawn(
         _live(channel, peer!, hello, dialed: true)
             .then((_) {}, onError: (Object error) => _show(peer, error))
             .whenComplete(channel.close),
@@ -718,7 +745,7 @@ class SyncService {
         );
         _tell();
       },
-      onMerged: () => unawaited(_dropRemoved()),
+      onMerged: () => _spawn(_dropRemoved()),
       onPhoto: (hash) {
         onPhoto?.call(hash);
         for (final other in _sessions.entries) {

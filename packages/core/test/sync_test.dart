@@ -900,6 +900,34 @@ void main() {
     });
   });
 
+  test('a close waits for a search that still uses the database', () async {
+    Completer<void>? dialed;
+    final a = await device('A', alone: true);
+    final b = await device(
+      'B',
+      alone: true,
+      dial: (host, port) async {
+        final link = await dialSocket(host, port);
+        if (dialed case final signal? when !signal.isCompleted) {
+          signal.complete();
+          // The close comes now, and the search goes on after it.
+          await Future<void>.delayed(const Duration(milliseconds: 300));
+        }
+        return link;
+      },
+    );
+    await b.link(a);
+    await synced(a, b);
+    await b.service.stop();
+    dialed = Completer();
+    await b.service.start();
+    await dialed.future;
+    await b.close();
+    open.remove(b);
+    // A search that comes too late fails here, and the test sees it.
+    await Future<void>.delayed(const Duration(milliseconds: 400));
+  });
+
   group('An old copy of a database', () {
     late Directory folder;
     late File file;

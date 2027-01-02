@@ -206,10 +206,12 @@ class SyncSession {
       }
       unawaited(_send(const SyncMessage(MessageKind.ping)));
     });
+    final parts = <Future<void>>[];
     try {
       await _readCursor();
-      unawaited(_guard(_listen()));
-      unawaited(_guard(_work()));
+      parts
+        ..add(_guard(_listen()))
+        ..add(_guard(_work()));
       await _end.future;
     } finally {
       pulse.cancel();
@@ -224,6 +226,9 @@ class SyncSession {
         }
       }
       if (!_wake.isCompleted) _wake.complete();
+      // A part can still be in the database or in a file.
+      await Future.wait(parts);
+      await _answering;
     }
   }
 
