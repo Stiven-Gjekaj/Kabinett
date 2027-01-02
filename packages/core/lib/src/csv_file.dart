@@ -148,7 +148,10 @@ class CsvTable {
 }
 
 /// A cell that starts like this can run as a formula in a spreadsheet.
-final _formulaStart = RegExp(r'^[=+\-@\t\r]');
+///
+/// A text can have the mark itself, such as '-5. It gets one more mark, so that
+/// an import gives the same text back.
+final _formulaStart = RegExp(r"^'*[=+\-@\t\r]");
 
 /// Puts one column of a file into one place of the collection.
 class CsvColumn {

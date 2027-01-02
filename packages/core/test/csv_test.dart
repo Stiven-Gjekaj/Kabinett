@@ -329,6 +329,18 @@ void main() {
     expect(entries.single.owned, isTrue);
   });
 
+  test('A text that starts with the mark of a formula stays', () async {
+    const names = ["'-5", "'=a", "''@b", '-5', "'90s"];
+    for (final name in names) {
+      await library.addThing(collection, {'name': name});
+    }
+    final text = await exportCsv(library, collection);
+    final file = table(text);
+    final again = await plan(text);
+    expect(again.count(CsvAction.unchanged), names.length);
+    expect([for (final row in file.rows) row[2]], unorderedEquals(names));
+  });
+
   /// The export of the collection, with a change in the cells of some columns.
   Future<String> edited(Map<String, String> cells) async {
     final file = table(await exportCsv(library, collection));
