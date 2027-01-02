@@ -212,6 +212,23 @@ void main() {
       await expectLater(attempt(), stops(SyncStop.linkClosed));
     });
 
+    test('a link works while other connections say nothing', () async {
+      final a = await device('A');
+      final b = await device('B');
+      await a.service.start();
+      final silent = <ByteLink>[];
+      addTearDown(() {
+        for (final each in silent) {
+          each.close();
+        }
+      });
+      for (var i = 0; i < 12; i++) {
+        silent.add(await dialSocket('127.0.0.1', a.service.listeningPort!));
+      }
+      await b.link(a);
+      await synced(a, b);
+    });
+
     test('a device with a different key cannot use the code of A', () async {
       final a = await device('A');
       final b = await device('B');

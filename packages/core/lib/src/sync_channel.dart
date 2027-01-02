@@ -80,13 +80,25 @@ abstract interface class ByteLink {
 }
 
 class SocketLink implements ByteLink {
-  SocketLink(this.socket) {
+  SocketLink(this.socket) : from = _from(socket) {
     socket.setOption(SocketOption.tcpNoDelay, true);
     // An error of the write side also comes out of the read side.
     unawaited(socket.done.then((_) {}, onError: (_) {}));
   }
 
   final Socket socket;
+
+  /// The address of the other side.
+  final String from;
+
+  static String _from(Socket socket) {
+    try {
+      return socket.remoteAddress.address;
+    } on SocketException {
+      // The other side is gone.
+      return '';
+    }
+  }
 
   @override
   Stream<Uint8List> get input => socket;

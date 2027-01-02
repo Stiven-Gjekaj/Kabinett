@@ -92,7 +92,9 @@ class SyncService {
   Timer? _tick;
   LinkWindow? _window;
   bool _running = false;
-  int _handshakes = 0;
+
+  /// The connections that did not say hello yet, the oldest one first.
+  final _handshakes = <ByteLink>[];
   List<NearDevice> _near = const [];
 
   /// The random name of this device on the network.
@@ -517,10 +519,24 @@ class SyncService {
   // Connections
   // -------------------------------------------------------------------------
 
+  /// Makes room for a new connection. It closes the oldest one of the address
+  /// that has the most.
+  void _dropHandshake() {
+    final byAddress = <String, List<ByteLink>>{};
+    for (final link in _handshakes) {
+      final from = link is SocketLink ? link.from : '';
+      (byAddress[from] ??= []).add(link);
+    }
+    final most = byAddress.values.reduce((a, b) => b.length > a.length ? b : a);
+    _handshakes.remove(most.first);
+    most.first.close();
+  }
+
   /// Answers a device that connects.
   Future<void> answer(ByteLink link) async {
-    if (_handshakes >= _maxHandshakes || !_running) return link.close();
-    _handshakes++;
+    if (!_running) return link.close();
+    if (_handshakes.length >= _maxHandshakes) _dropHandshake();
+    _handshakes.add(link);
     final SyncChannel channel;
     final SyncMessage hello;
     SyncChannel? shaken;
@@ -538,7 +554,7 @@ class SyncService {
       }
       return;
     } finally {
-      _handshakes--;
+      _handshakes.remove(link);
     }
     try {
       if (hello.json['mode'] == 'link') {
