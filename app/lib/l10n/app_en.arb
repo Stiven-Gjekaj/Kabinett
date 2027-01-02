@@ -675,7 +675,7 @@
   "privacyLookupTitle": "Online search",
   "privacyLookup": "When you search online, the source gets your search text or barcode and your network address. The app asks before the first contact and shows the name of each host.",
   "privacySync": "Linked devices talk directly to each other on your own Wi-Fi. The connection is encrypted. No server is between them.",
-  "privacyAi": "The helper is off at the start. When you use it, the app sends one photo, the name of the type, and the names of its fields with their help, options, and units to the provider that you selected. The provider can keep them for a time.",
+  "privacyAi": "The helper is off at the start. When you select its model, the app asks the provider that you selected for the list of its models. When you use the helper, the app sends one photo, the name of the type, and the names of its fields with their help, options, and units to this provider. The provider can keep them for a time.",
   "privacyPhotos": "The app removes the place, the date, and the camera data from each photo before it saves the photo.",
   "privacyBackups": "Backups in your folder are not encrypted. If the folder is in a cloud service, that service can read them. An export with a password is encrypted.",
   "aboutText": "Kabinett is free and open source. You keep your data, and you can take it out at any time.",
