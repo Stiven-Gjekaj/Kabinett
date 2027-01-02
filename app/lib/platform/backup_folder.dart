@@ -85,17 +85,28 @@ class AndroidFolderPlace implements BackupPlace {
     final folder = parts.isEmpty
         ? root
         : (await _files.mkdirp(root, parts)).uri;
-    // A type that Android does not know keeps the name as it is.
-    final part = await _data.writeFileBytes(
-      folder,
-      '$fileName.part',
-      'application/octet-stream',
-      bytes,
-      overwrite: true,
-    );
-    final old = await _files.child(folder, [fileName]);
-    if (old != null) await _files.delete(old.uri, false);
-    await _files.rename(part.uri.toString(), false, fileName);
+    try {
+      // A type that Android does not know keeps the name as it is.
+      final part = await _data.writeFileBytes(
+        folder,
+        '$fileName.part',
+        'application/octet-stream',
+        bytes,
+        overwrite: true,
+      );
+      final old = await _files.child(folder, [fileName]);
+      if (old != null) await _files.delete(old.uri, false);
+      await _files.rename(part.uri.toString(), false, fileName);
+    } catch (_) {
+      // A part only takes space. The first fault must stay the answer.
+      try {
+        final part = await _files.child(folder, ['$fileName.part']);
+        if (part != null) await _files.delete(part.uri, false);
+      } on PlatformException {
+        // The folder is gone.
+      }
+      rethrow;
+    }
   });
 
   @override

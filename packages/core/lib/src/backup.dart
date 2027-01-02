@@ -78,8 +78,14 @@ class FolderPlace implements BackupPlace {
     final file = File(_path(name));
     await file.parent.create(recursive: true);
     final part = File('${file.path}.part');
-    await part.writeAsBytes(bytes, flush: true);
-    await part.rename(file.path);
+    try {
+      await part.writeAsBytes(bytes, flush: true);
+      await part.rename(file.path);
+    } catch (_) {
+      // On a full disk, a part only takes more space.
+      await _tryTo(() => part.delete());
+      rethrow;
+    }
   }
 
   @override
@@ -90,6 +96,15 @@ class FolderPlace implements BackupPlace {
     } else if (File(path).existsSync()) {
       await File(path).delete();
     }
+  }
+}
+
+/// Cleans up after a fault. A second fault must not hide the first one.
+Future<void> _tryTo(Future<void> Function() work) async {
+  try {
+    await work();
+  } on Exception {
+    return;
   }
 }
 
@@ -189,7 +204,6 @@ class Backups {
       onProgress?.call(++done / present.length * 0.9);
     }
     final folder = '$device/backups/${_timeName(made)}-${reason.name}';
-    await place.write('$folder/data.json.gz', data);
     final info = BackupInfo(
       path: folder,
       made: made,
@@ -200,22 +214,28 @@ class Backups {
       photos: present,
       dataHash: '${sha256.convert(data)}',
     );
-    // A backup without this file is not complete, and the list leaves it out.
-    await place.write(
-      '$folder/manifest.json',
-      utf8.encode(
-        jsonEncode({
-          'app': 'Kabinett',
-          'formatVersion': backupFormatVersion,
-          'made': made.toIso8601String(),
-          'reason': reason.name,
-          'things': things,
-          'copies': copies,
-          'dataHash': info.dataHash,
-          'photos': present.toList()..sort(),
-        }),
-      ),
-    );
+    try {
+      await place.write('$folder/data.json.gz', data);
+      // A backup without this file is not complete, and the list leaves it out.
+      await place.write(
+        '$folder/manifest.json',
+        utf8.encode(
+          jsonEncode({
+            'app': 'Kabinett',
+            'formatVersion': backupFormatVersion,
+            'made': made.toIso8601String(),
+            'reason': reason.name,
+            'things': things,
+            'copies': copies,
+            'dataHash': info.dataHash,
+            'photos': present.toList()..sort(),
+          }),
+        ),
+      );
+    } catch (_) {
+      await _tryTo(() => place.delete(folder));
+      rethrow;
+    }
     await _clean(device, keep);
     onProgress?.call(1);
     return info;

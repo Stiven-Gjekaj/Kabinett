@@ -72,6 +72,11 @@ class FaultyPlace extends FolderPlace {
   }
 }
 
+Set<String> filesIn(Directory folder) => {
+  for (final each in folder.listSync(recursive: true))
+    if (each is File) each.path,
+};
+
 void main() {
   late TestWall wall;
   late TestApp app;
@@ -584,6 +589,29 @@ void main() {
         RestoreMode.bringBack,
       );
       expect(missing, 0);
+    });
+
+    test('that stops halfway leaves no files', () async {
+      await make();
+      final before = filesIn(outside);
+      const full = FileSystemException('No space left on device');
+      for (final file in ['data.json.gz', 'manifest.json']) {
+        backups = Backups(FaultyPlace(outside, {file: full}));
+        await expectLater(make(), throwsA(full));
+        expect(filesIn(outside), before);
+      }
+    });
+
+    test('file that does not get its name leaves no part', () async {
+      final place = FolderPlace(outside);
+      // A folder with the name of the file stops the last step.
+      Directory('${outside.path}/photos/a.jpg').createSync(recursive: true);
+      File('${outside.path}/photos/a.jpg/x').createSync();
+      await expectLater(
+        place.write('photos/a.jpg', Uint8List(10)),
+        throwsA(isA<FileSystemException>()),
+      );
+      expect(await place.list('photos'), ['a.jpg']);
     });
 
     test('says when the outside folder is gone', () async {
