@@ -149,11 +149,15 @@ class Backups {
   ).toIso8601String().replaceAll(RegExp('[-:.]'), '');
 
   /// Makes a backup and removes the old ones.
+  ///
+  /// The backup with the path [keep] stays, also if it is old. The user can be
+  /// about to restore it.
   Future<BackupInfo> make(
     Store store,
     PhotoFolder photos,
     BackupReason reason, {
     required Directory work,
+    String? keep,
     DateTime? now,
     Report? onProgress,
     Cancel? cancel,
@@ -212,7 +216,7 @@ class Backups {
         }),
       ),
     );
-    await _clean(device);
+    await _clean(device, keep);
     onProgress?.call(1);
     return info;
   }
@@ -275,12 +279,13 @@ class Backups {
     return out..sort((a, b) => b.made.compareTo(a.made));
   }
 
-  Future<void> _clean(String device) async {
+  Future<void> _clean(String device, String? keep) async {
     final complete = await _listOf(device);
     bool isDaily(BackupInfo each) => each.reason == BackupReason.daily;
     final kept = {
       ...complete.where(isDaily).take(keptBackups),
       ...complete.where((each) => !isDaily(each)).take(keptBackups),
+      ...complete.where((each) => each.path == keep),
     };
     final keptPaths = {for (final each in kept) each.path};
     for (final name in await place.list('$device/backups')) {

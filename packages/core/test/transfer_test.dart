@@ -418,7 +418,10 @@ void main() {
       backups = Backups(FolderPlace(outside));
     });
 
-    Future<BackupInfo> make([BackupReason reason = BackupReason.daily]) {
+    Future<BackupInfo> make([
+      BackupReason reason = BackupReason.daily,
+      String? keep,
+    ]) {
       wall.advance(const Duration(days: 1));
       return backups.make(
         app.store,
@@ -426,6 +429,7 @@ void main() {
         reason,
         work: app.work,
         now: wall.now,
+        keep: keep,
       );
     }
 
@@ -467,6 +471,27 @@ void main() {
       final photos = Directory('${outside.path}/Kabinett-$device/photos')
           .listSync();
       expect(photos.single.path, endsWith('$hash.jpg'));
+    });
+
+    test('that the user selected stays while a new one comes', () async {
+      for (var i = 0; i < keptBackups; i++) {
+        await make(BackupReason.manual);
+        if (i == 0) await app.photos.remove(await app.store.purge([first]));
+      }
+      final selected = (await backups.list()).last;
+      await make(BackupReason.beforeRestore, selected.path);
+      expect(await backups.list(), hasLength(keptBackups + 1));
+      final (_, missing) = await backups.restore(
+        selected,
+        app.store,
+        app.photos,
+        RestoreMode.bringBack,
+      );
+      expect(missing, 0);
+      expect(app.photos.has(hash), isTrue);
+      expect(await app.titles(), ['First', 'Second']);
+      await make(BackupReason.manual);
+      expect(await backups.list(), hasLength(keptBackups));
     });
 
     test('go in a folder with the name of the app', () async {

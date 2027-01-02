@@ -207,23 +207,17 @@ class _BackupList extends StatelessWidget {
       );
       if (!yes || !context.mounted) return;
     }
-    final result = await withProgress(context, t.restoring, (
-      report,
-      cancel,
-    ) async {
-      if (!empty) {
-        await app.backUp(BackupReason.beforeRestore, cancel: cancel);
-      }
-      cancel.check();
-      return place.restore(
+    final result = await withProgress(
+      context,
+      t.restoring,
+      (report, cancel) => app.restoreBackup(
+        place,
         info,
-        app.store,
-        app.photos,
         mode,
         onProgress: report,
         cancel: cancel,
-      );
-    });
+      ),
+    );
     if (result == null || !context.mounted) return;
     final (change, missing) = result;
     await showDialog<void>(

@@ -174,7 +174,7 @@ class Services {
     return address == null ? null : Backups(openBackupFolder(address));
   }
 
-  Future<void> _lastBackup = Future.value();
+  Future<Object?> _lastBackup = Future.value();
 
   /// Makes a backup in the selected folder and inside the app.
   ///
@@ -183,19 +183,46 @@ class Services {
     BackupReason reason, {
     Report? onProgress,
     Cancel? cancel,
-  }) {
-    final next = _lastBackup
-        .then((_) {}, onError: (_) {})
-        .then((_) => _backUp(reason, onProgress, cancel));
+  }) => _inTurn(() => _backUp(reason, onProgress, cancel));
+
+  Future<T> _inTurn<T>(Future<T> Function() work) {
+    final next = _lastBackup.then((_) {}, onError: (_) {}).then((_) => work());
     _lastBackup = next;
     return next;
   }
 
+  /// Restores a backup of [place]. Gives the result and the number of missing
+  /// photos.
+  ///
+  /// If the app holds data, it makes a backup of that data first. No other
+  /// backup runs until the end, because it could remove [info].
+  Future<(RestoreResult, int)> restoreBackup(
+    Backups place,
+    BackupInfo info,
+    RestoreMode mode, {
+    Report? onProgress,
+    Cancel? cancel,
+  }) => _inTurn(() async {
+    if (!await isEmptyStore(store)) {
+      await _backUp(BackupReason.beforeRestore, null, cancel, keep: info.path);
+    }
+    cancel?.check();
+    return place.restore(
+      info,
+      store,
+      photos,
+      mode,
+      onProgress: onProgress,
+      cancel: cancel,
+    );
+  });
+
   Future<void> _backUp(
     BackupReason reason,
     Report? onProgress,
-    Cancel? cancel,
-  ) async {
+    Cancel? cancel, {
+    String? keep,
+  }) async {
     await Directory(p.join(root.path, 'backups')).create(recursive: true);
     final outside = outsideBackups;
     var state = outside == null ? BackupState.noFolder : BackupState.good;
@@ -206,6 +233,7 @@ class Services {
           photos,
           reason,
           work: work,
+          keep: keep,
           onProgress: onProgress,
           cancel: cancel,
         );
@@ -224,6 +252,7 @@ class Services {
         photos,
         reason,
         work: work,
+        keep: keep,
         onProgress: outside == null ? onProgress : null,
         cancel: cancel,
       );
