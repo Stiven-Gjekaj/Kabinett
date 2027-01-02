@@ -33,3 +33,5 @@ More facts:
   iCloud backup. You can turn it off for one app in the settings of iCloud.
 - When you empty the trash, the item is still in the backups that you made
   before. The app deletes old backups when it makes new ones.
+- Before an update changes the form of the database, the app makes a copy of it
+  inside the app. It deletes this copy after 30 days.
