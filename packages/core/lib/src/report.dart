@@ -149,14 +149,16 @@ Future<List<ReportItem>> reportItems(
       (photos[row.ownerId] ??= []).add(row.hash);
     }
   }
-  List<(String, String)> facts(Iterable<FieldDef> fields, String json) {
-    final all = jsonDecode(json) as Map<String, Object?>;
-    return [
-      for (final field in fields)
-        if (field.display(all[field.key]) case final text when text.isNotEmpty)
-          (field.label, text),
-    ];
-  }
+  Map<String, Object?> read(String json) =>
+      jsonDecode(json) as Map<String, Object?>;
+  List<(String, String)> facts(
+    Iterable<FieldDef> fields,
+    Map<String, Object?> all,
+  ) => [
+    for (final field in fields)
+      if (field.display(all[field.key]) case final text when text.isNotEmpty)
+        (field.label, text),
+  ];
 
   return [
     for (final id in things)
@@ -168,7 +170,7 @@ Future<List<ReportItem>> reportItems(
             wanted: thing.wanted,
             facts: facts(
               type.visibleThingFields.where((f) => f.key != type.title),
-              thing.fieldValues,
+              read(thing.fieldValues),
             ),
             copies: [
               for (final copy in copies[id] ?? const <CopyRow>[])
@@ -190,7 +192,14 @@ Future<List<ReportItem>> reportItems(
                       : Library.pathOf(copy.locationId, locations).join(' / '),
                   borrower: loans[copy.id],
                   notes: options.notes ? copy.notes : '',
-                  facts: facts(type.visibleCopyFields, copy.fieldValues),
+                  facts: facts(
+                    type.visibleCopyFields,
+                    type.calculate(
+                      read(copy.fieldValues),
+                      thingValues: read(thing.fieldValues),
+                      forCopy: true,
+                    ),
+                  ),
                 ),
             ],
             photos: {

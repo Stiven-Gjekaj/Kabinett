@@ -289,6 +289,33 @@ void main() {
       );
     });
 
+    test('A report has the calculated facts of a copy', () async {
+      final type = TypeDef.fromJson(
+        typeJson()
+          ..['id'] = '33333333-3333-4333-8333-333333333333'
+          ..['copyFields'] = [
+            {'key': 'grade', 'label': 'Grade', 'kind': 'number'},
+            {
+              'key': 'score',
+              'label': 'Score',
+              'kind': 'calculated',
+              'formula': 'grade * 2 + double',
+            },
+          ],
+      );
+      final graded = await library.addCollection(type, 'Graded');
+      final id = await library.addThing(
+        graded,
+        {'name': 'A', 'power': 5},
+        copyFields: {'v:grade': 4},
+      );
+      final items = await reportItems(library, [id], const PageOptions());
+      expect(items.single.copies.single.facts, [
+        ('Grade', '4'),
+        ('Score', '18'),
+      ]);
+    });
+
     test('The text of a wishlist has one line for each item', () async {
       final items = await reportItems(library, [thing], const PageOptions());
       expect(wishlistText('Wishlist', items).split('\n'), hasLength(2));
