@@ -690,6 +690,13 @@ void main() {
     expect(long.problems.single.column, 'Tags');
   });
 
+  test('A tag comes back after the user erased it', () async {
+    await store.purge([await library.tag('Best')]);
+    await (await plan('Name,Tags\nA,Best\n')).apply();
+    final tags = await store.db.select(store.db.tags).get();
+    expect([for (final tag in tags) (tag.name, tag.alive)], [('Best', true)]);
+  });
+
   test('A very long cell of tags is a problem of its row', () async {
     final result = await plan('Name,Tags\nA,"""${'a' * 3000000}"\nB,x\n');
     expect(result.problems.single.line, 2);

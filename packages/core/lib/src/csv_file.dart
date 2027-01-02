@@ -1182,11 +1182,7 @@ class _PlanMaker {
     final out = <String>[];
     for (final name in names) {
       final id = tags[foldText(name)] ??= () {
-        // An erased id never comes back.
-        var id = derivedId(['tag', foldText(name)]);
-        for (var round = 1; erased.contains(id); round++) {
-          id = derivedId(['tag', foldText(name), '$round']);
-        }
+        final id = freeDerivedId(['tag', foldText(name)], erased);
         setup.add(
           Edit(RecordKind.tag, id, {'name': name, deletedField: false}),
         );

@@ -19,7 +19,16 @@ String newId() => idSourceForTests?.call() ?? _uuid.v4();
 ///
 /// Two devices that mark the same set entry use this, so the result is one
 /// thing and not two.
-String derivedId(List<String> parts) => _uuid.v5(_namespace, parts.join('/'));
+String derivedId(List<String> parts, {int round = 0}) =>
+    _uuid.v5(_namespace, [...parts, if (round > 0) '$round'].join('/'));
+
+/// The first derived id that is not in [erased]. An erased id never comes back.
+String freeDerivedId(List<String> parts, Set<String> erased) {
+  for (var round = 0; ; round++) {
+    final id = derivedId(parts, round: round);
+    if (!erased.contains(id)) return id;
+  }
+}
 
 /// Tells if [text] is a UUID in lower case.
 bool isId(String text) => _uuidPattern.hasMatch(text);
