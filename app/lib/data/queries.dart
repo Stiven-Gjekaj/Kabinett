@@ -191,10 +191,7 @@ extension ScreenQueries on Library {
     final values =
         await (db.select(db.copyValues)
               ..where((v) => v.copyId.isIn(ids) & v.alive)
-              ..orderBy([
-                (v) => OrderingTerm(expression: v.date),
-                (v) => OrderingTerm(expression: v.id),
-              ]))
+              ..orderBy(newestValueLast))
             .get();
     final loans =
         await (db.select(db.loans)..where(

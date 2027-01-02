@@ -38,6 +38,24 @@ class ValuePoint {
   final int minor;
 }
 
+/// The stamp of the amount of a value, for a query that names the table [v].
+///
+/// Two values can have the same date. The one with the newer stamp is newer.
+String _stampOf(String v) =>
+    '(SELECT r.stamp FROM registers r WHERE r.record_id = $v.id '
+    "AND r.field = 'money')";
+
+/// The order of the values of a copy, with the newest value at the end.
+///
+/// Each place that shows or adds values uses this order.
+final List<OrderClauseGenerator<$CopyValuesTable>> newestValueLast = [
+  (v) => OrderingTerm(expression: v.date),
+  (_) => OrderingTerm(
+    expression: CustomExpression<String>(_stampOf('copy_values')),
+  ),
+  (v) => OrderingTerm(expression: v.id),
+];
+
 const _alive =
     'FROM copies c JOIN things t ON t.id = c.thing_id AND t.alive '
     'JOIN collections k ON k.id = t.collection_id AND k.alive '
@@ -83,7 +101,8 @@ extension Statistics on KabinettDatabase {
     final value = await _rows(
       'SELECT currency, sum(minor) AS minor, count(*) AS n FROM ('
       'SELECT v.currency AS currency, v.minor AS minor, row_number() OVER ('
-      'PARTITION BY v.copy_id ORDER BY v.date DESC, v.id DESC) AS place '
+      'PARTITION BY v.copy_id ORDER BY v.date DESC, '
+      '${_stampOf('v')} DESC, v.id DESC) AS place '
       '${_alive.replaceFirst('WHERE', 'JOIN copy_values v ON v.copy_id = c.id '
           'AND v.alive WHERE')}$filter) WHERE place = 1 '
       'GROUP BY 1 ORDER BY 2 DESC',
@@ -112,7 +131,8 @@ extension Statistics on KabinettDatabase {
       'SELECT v.copy_id AS copy, v.date AS date, v.minor AS minor, '
       'v.currency AS currency '
       '${_alive.replaceFirst('WHERE', 'JOIN copy_values v ON v.copy_id = c.id '
-          'AND v.alive WHERE')}${_in(collection)} ORDER BY v.date, v.id',
+          'AND v.alive WHERE')}${_in(collection)} '
+      'ORDER BY v.date, ${_stampOf('v')}, v.id',
       collection,
     ).get();
     final last = <String, Money>{};

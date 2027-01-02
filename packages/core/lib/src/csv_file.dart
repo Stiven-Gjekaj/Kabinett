@@ -11,6 +11,7 @@ import 'job.dart';
 import 'library.dart';
 import 'money.dart';
 import 'reader.dart';
+import 'stats.dart';
 import 'store.dart';
 import 'text.dart';
 import 'type_def.dart';
@@ -391,10 +392,7 @@ Future<Map<String, ValueRow>> _newestValues(KabinettDatabase db) async => {
   for (final row
       in await (db.select(db.copyValues)
             ..where((v) => v.alive)
-            ..orderBy([
-              (v) => OrderingTerm(expression: v.date),
-              (v) => OrderingTerm(expression: v.id),
-            ]))
+            ..orderBy(newestValueLast))
           .get())
     row.copyId: row,
 };

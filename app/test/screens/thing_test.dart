@@ -188,4 +188,19 @@ void main() {
     expect(find.text(t.condition), findsOneWidget);
     expect((await app.library.copiesOf(thing)).single.condition, 'Good');
   });
+
+  testWidgets('a copy shows the last value of a day', (tester) async {
+    final (app, thing) = await open(tester);
+    final copy = (await app.library.copiesOf(thing)).single.id;
+    // The ids are random, so a few values can be correct by chance.
+    for (var i = 1; i <= 12; i++) {
+      await app.library.addValue(copy, Money(i, 'EUR'), date: '2026-01-01');
+    }
+    final shown = (await app.library.details(thing))!.copies.single.history;
+    expect(
+      [for (final value in shown) value.minor],
+      [for (var i = 1; i <= 12; i++) i],
+    );
+    await waitFor(tester, find.textContaining('0.12 EUR'));
+  });
 }

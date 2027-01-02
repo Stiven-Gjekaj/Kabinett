@@ -86,6 +86,33 @@ void main() {
       expect(lines['USD']!.single.minor, 60);
     });
 
+    test('The second value of a day is the newest value', () async {
+      // The ids are random, so one copy can be correct by chance.
+      final ids = [for (var i = 0; i < 20; i++) await card('$i')];
+      for (final amount in [100, 999]) {
+        for (final id in ids) {
+          await library.addValue(
+            await copyOf(id),
+            Money(amount, 'EUR'),
+            date: '2026-01-01',
+          );
+        }
+      }
+      const newest = Money(999, 'EUR');
+      const all = Money(20 * 999, 'EUR');
+      expect((await store.db.totals()).value, const [all]);
+      final line = (await store.db.valueOverTime())['EUR']!;
+      expect(line.single.minor, all.minor);
+      final items = await reportItems(
+        library,
+        ids,
+        const PageOptions(prices: true),
+      );
+      expect({for (final item in items) item.copies.single.value}, {newest});
+      final csv = await exportCsv(library, collection);
+      expect('9.99'.allMatches(csv), hasLength(20));
+    });
+
     test('A breakdown counts the owned things for each value', () async {
       await card('A', variant: 'Holo');
       await card('B', variant: 'Holo', copies: 2);

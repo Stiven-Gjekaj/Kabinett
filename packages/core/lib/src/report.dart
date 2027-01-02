@@ -12,6 +12,7 @@ import 'job.dart';
 import 'library.dart';
 import 'money.dart';
 import 'photos.dart';
+import 'stats.dart';
 import 'store.dart';
 import 'type_def.dart';
 
@@ -114,10 +115,7 @@ Future<List<ReportItem>> reportItems(
     for (final row
         in await (db.select(db.copyValues)
               ..where((v) => v.alive)
-              ..orderBy([
-                (v) => OrderingTerm(expression: v.date),
-                (v) => OrderingTerm(expression: v.id),
-              ]))
+              ..orderBy(newestValueLast))
             .get()) {
       values[row.copyId] = row;
     }
